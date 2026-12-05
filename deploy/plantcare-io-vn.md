@@ -6,15 +6,15 @@
 
 1. Trong Vercel, vào dự án PlantCare → **Settings → Domains**, thêm **www.plantcare.io.vn** cho môi trường Production. Sao chép bản ghi DNS chính xác mà Vercel hiển thị cho dự án.
 2. Thêm bản ghi đó ở nơi đang quản lý DNS cho plantcare.io.vn. Nếu Vercel yêu cầu xác minh quyền sở hữu, thêm TXT theo hướng dẫn trên màn hình. Đợi Vercel báo cấu hình hợp lệ và mở được trang qua HTTPS. Tham khảo [cách thêm tên miền của Vercel](https://vercel.com/docs/domains/set-up-custom-domain).
-3. Deploy backend có hỗ trợ **APP_ADDITIONAL_ORIGINS** rồi áp dụng các giá trị trong [render-plantcare.env.example](render-plantcare.env.example). Cấu hình mới chấp nhận đúng hai origin HTTPS trong đợt chuyển. Giữ DATABASE_URL, CSRF_SECRET và các biến dịch vụ đã dùng. Không đổi địa chỉ backend trong rewrite nếu vẫn dùng cùng Web Service Render.
-4. Sau khi Render sẵn sàng, chạy các kiểm tra bên dưới, rồi đăng nhập trên tên miền mới. Trình duyệt giữ cookie riêng cho từng tên miền, nên người đang mở bản demo cần đăng nhập lại khi chuyển sang www.plantcare.io.vn.
+3. Cấu hình Supabase Redirect URLs cho `https://www.plantcare.io.vn` và `https://plantcare.io.vn`. Deploy backend có hỗ trợ **APP_ADDITIONAL_ORIGINS** rồi áp dụng các giá trị trong [render-plantcare.env.example](render-plantcare.env.example). Giữ DATABASE_URL và các biến dịch vụ đang dùng; đặt SUPABASE_URL và SUPABASE_SECRET_KEY theo hướng dẫn bảo mật. Không đổi địa chỉ backend trong rewrite nếu vẫn dùng cùng Web Service Render.
+4. Triển khai backend và frontend dùng chung Supabase project theo một cửa sổ thay đổi ngắn. Người dùng cần đăng nhập lại; cookie phiên backend cũ không được dùng. Kiểm tra đăng ký/đăng nhập, refresh token và gọi `/api/v1/auth/me` trước khi mở lưu lượng.
 5. README dùng link chính www.plantcare.io.vn. Nếu muốn chỉ dùng tên miền mới, chuyển hướng địa chỉ demo tại Vercel nếu dự án hỗ trợ, rồi bỏ địa chỉ demo khỏi APP_ADDITIONAL_ORIGINS trên Render. Giữ các origin preview ra khỏi danh sách production.
 
-## OTP dùng địa chỉ của dự án
+## Email xác thực Supabase
 
-Gmail API vẫn dùng được sau khi đổi domain web. Muốn gửi từ **otp@mail.plantcare.io.vn**, tạo domain **mail.plantcare.io.vn** trong Resend, thêm đúng bản ghi DNS mà Resend cung cấp và đợi trạng thái **Verified**. Miền phụ này dành cho gửi mail, không cần mở một web riêng. Xem [hướng dẫn xác minh domain của Resend](https://resend.com/docs/dashboard/domains/introduction).
+Đăng ký, xác minh email và đặt lại mật khẩu do Supabase Auth gửi. Cấu hình SMTP/email provider và redirect URLs trong Supabase Dashboard; không đặt khóa email xác thực trong frontend. Bật Custom Access Token Hook để thêm claim `email_verified` đã ký nếu access token của project chưa có claim đó.
 
-Khi đã xác minh, trên Render đặt OTP_EMAIL_PROVIDER=resend, OTP_EMAIL_FROM=PlantCare <otp@mail.plantcare.io.vn> và RESEND_API_KEY. Kiểm tra mã đến một hộp thư nhận thật trước khi bật COMMUNITY_REQUIRE_VERIFIED_EMAIL=true. Có thể giữ cấu hình Gmail hiện có cho tới lúc Resend sẵn sàng. Gửi qua Resend miễn phí trong hạn mức gói.
+Email nhắc lịch là kênh độc lập; cấu hình `EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_KEY` hoặc các biến Gmail chỉ khi bật gửi nhắc lịch.
 
 ## Sàng lọc ảnh trên Render
 

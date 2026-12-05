@@ -9,8 +9,8 @@ if [ -z "${DATABASE_URL:-}" ] && [ -r /run/secrets/postgres_password ]; then
   export DATABASE_URL="postgresql://plantcare:$password@postgres:5432/plantcare"
 fi
 
-if [ -z "${CSRF_SECRET:-}" ] && [ -r /run/secrets/csrf_secret ]; then
-  export CSRF_SECRET="$(cat /run/secrets/csrf_secret)"
+if [ -z "${COMMUNITY_ALIAS_SECRET:-}" ] && [ -r /run/secrets/community_alias_secret ]; then
+  export COMMUNITY_ALIAS_SECRET="$(cat /run/secrets/community_alias_secret)"
 fi
 
 exec "$@"

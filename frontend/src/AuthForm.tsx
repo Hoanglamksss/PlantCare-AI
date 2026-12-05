@@ -1,28 +1,28 @@
-import { Button } from './Feedback';
-import { PasswordReset } from './PasswordReset';
-import { OtpCode,resendLabel } from './OtpCode';
-import { useState } from 'react';
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { ArrowLeft, Eye, EyeOff, Leaf, LockKeyhole, Mail, Phone, UserRound } from 'lucide-react';
-import { displayError, request, type Session } from './api';
-import { useEmailCodeCooldown } from './email-code';
-import { maskEmail } from './email';
+import { getSupabaseClient } from './supabase';
+import { PasswordReset } from './PasswordReset';
 import { Brand, ErrorNotice } from './ui';
 import { newPasswordError } from './password';
 import indoorPlant from './assets/indoor-monstera.webp';
 import './auth.css';
 
+function authErrorMessage(error: unknown) {
+  const message = error instanceof Error ? error.message.toLocaleLowerCase() : '';
+  if (message.includes('invalid login credentials')) return 'Email hoặc mật khẩu chưa đúng.';
+  if (message.includes('email not confirmed')) return 'Hãy xác nhận email trong hộp thư trước khi đăng nhập.';
+  if (message.includes('already registered')) return 'Email này đã có tài khoản. Hãy đăng nhập.';
+  return 'Không thể xác thực tài khoản. Vui lòng kiểm tra thông tin và thử lại.';
+}
+
 export function AuthForm({ initialNotice, description, onLogin }: {
   initialNotice?: string;
   description?: string;
-  onLogin: (session: Session) => void;
+  onLogin: () => void;
 }) {
-  const [resetting,setResetting] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
-  const [challenge, setChallenge] = useState<string | null>(null);
-  const [code, setCode] = useState('');
-  const [editingDetails, setEditingDetails] = useState(false);
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -31,15 +31,10 @@ export function AuthForm({ initialNotice, description, onLogin }: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const isRegister = mode === 'register';
-  const verifyingEmail = isRegister && Boolean(challenge) && !editingDetails;
   const passwordError = isRegister ? newPasswordError(password) : '';
-  const cooldown = useEmailCodeCooldown(email);
 
   function changeMode() {
     setMode(isRegister ? 'login' : 'register');
-    setChallenge(null);
-    setCode('');
-    setEditingDetails(false);
     setPassword('');
     setPhone('');
     setDisplayName('');
@@ -48,63 +43,45 @@ export function AuthForm({ initialNotice, description, onLogin }: {
     setNotice('');
   }
 
-  async function sendCode() {
-    const result = await request<{ challengeId: string }>('/auth/send-verification', {
-      method: 'POST', body: { email: email.trim() },
-    }).catch((failure: unknown) => {
-      cooldown.handleLimit(failure);
-      throw failure;
-    });
-    cooldown.start();
-    setChallenge(result.challengeId);
-    setEditingDetails(false);
-    setCode('');
-    setNotice('Nếu đây là email đăng ký mới, hãy kiểm tra hộp thư đến hoặc thư rác. Mã có hiệu lực 10 phút.');
-  }
-
-  async function resend() {
-    if (busy || cooldown.remaining) return;
-    setBusy(true);
-    setError('');
-    try { await sendCode(); } catch (failure) { setError(displayError(failure)); } finally { setBusy(false); }
-  }
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || (isRegister && !challenge && cooldown.remaining)) return;
-    if (isRegister && !displayName.trim()) { setError('Hãy nhập tên bạn muốn hiển thị.'); return; }
-    if (isRegister && passwordError) { setError(passwordError); return; }
+    if (busy) return;
+    if (isRegister && !displayName.trim()) {
+      setError('Hãy nhập tên bạn muốn hiển thị.');
+      return;
+    }
+    if (passwordError) {
+      setError(passwordError);
+      return;
+    }
     setBusy(true);
     setError('');
     setNotice('');
-    const credentials = { email: email.trim(), password };
     try {
-      if (isRegister) {
-        if (!challenge) { await sendCode(); return; }
-        if (editingDetails) { setEditingDetails(false); return; }
-        const result = await request<{ message: string }>('/auth/verify-email', {
-          method: 'POST', body: { ...credentials, challengeId: challenge, code, ...(phone.trim() && { phone: phone.trim() }), ...(displayName.trim() && { displayName: displayName.trim() }) },
-        });
+      const client = getSupabaseClient();
+      const result = isRegister
+        ? await client.auth.signUp({
+          email: email.trim().toLowerCase(),
+          password,
+          options: { data: { display_name: displayName.trim(), phone: phone.trim() || null } },
+        })
+        : await client.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      if (result.error) throw result.error;
+      if (isRegister && !result.data.session) {
         setMode('login');
-        setChallenge(null);
-        setCode('');
         setPassword('');
-        setPhone('');
-        setDisplayName('');
-        setShowPassword(false);
-        setNotice(result.message);
-        onLogin(await request<Session>('/auth/login', { method:'POST', body:credentials }));
-      } else {
-        onLogin(await request<Session>('/auth/login', { method: 'POST', body: credentials }));
+        setNotice('Đã gửi thư xác nhận. Hãy xác minh email rồi đăng nhập bằng tài khoản vừa tạo.');
+        return;
       }
+      onLogin();
     } catch (failure) {
-      setError(displayError(failure));
+      setError(authErrorMessage(failure));
     } finally {
       setBusy(false);
     }
   }
 
-  if (resetting) return <PasswordReset back={message=>{setResetting(false);setError('');setNotice(message ?? '');}}/>;
+  if (resetting) return <PasswordReset back={(message) => { setResetting(false); setError(''); setNotice(message ?? ''); }} />;
   return <div className="auth-form" data-mode={mode}>
     {!isRegister && <div className="auth-photo">
       <img src={indoorPlant} alt="Chậu trầu bà xanh trong góc nhà đầy nắng" width={1122} height={1402} fetchPriority="high" />
@@ -113,18 +90,12 @@ export function AuthForm({ initialNotice, description, onLogin }: {
     <div className="auth-form-body">
       {isRegister && <button className="auth-back" type="button" onClick={changeMode} disabled={busy}><ArrowLeft size={21} aria-hidden="true" /> Tạo tài khoản</button>}
       {isRegister && <span className="auth-leaf" aria-hidden="true"><Leaf size={29} strokeWidth={1.5} /></span>}
-      <h1>{verifyingEmail ? 'Xác minh email' : isRegister ? <>Một khu vườn nhỏ.<br />Khởi đầu từ bạn.</> : <>Chăm cây xanh,<br />nuôi an lành.</>}</h1>
-      {isRegister && <ol className="auth-register-steps" aria-label="Các bước đăng ký">
-        <li aria-current={!verifyingEmail ? 'step' : undefined}>1. Thông tin tài khoản</li>
-        <li aria-current={verifyingEmail ? 'step' : undefined}>2. Xác minh email</li>
-      </ol>}
-      <p className="auth-description">{verifyingEmail ? <>Nhập mã 6 số từ hộp thư <strong>{maskEmail(email.trim())}</strong> để tạo tài khoản.</>
-        : isRegister ? 'Xác minh email bằng mã OTP để hoàn tất đăng ký.' : description ?? 'Đăng nhập để cùng cây lớn lên mỗi ngày.'}</p>
+      <h1>{isRegister ? <>Một khu vườn nhỏ.<br />Khởi đầu từ bạn.</> : <>Chăm cây xanh,<br />nuôi an lành.</>}</h1>
+      <p className="auth-description">{isRegister ? 'Tạo tài khoản PlantCare để lưu cây và lịch chăm sóc.' : description ?? 'Đăng nhập để cùng cây lớn lên mỗi ngày.'}</p>
       {notice && <p className="notice" role="status">{notice}</p>}
       <ErrorNotice message={error} />
       <form onSubmit={(event) => void submit(event)}>
         <fieldset disabled={busy} className="form-stack">
-          {!verifyingEmail && <>
           {isRegister && <label className="field">Tên của bạn
             <span className="auth-input-wrap"><UserRound size={19} aria-hidden="true" />
               <input name="displayName" autoComplete="nickname" placeholder="Bạn muốn được gọi là gì?" required maxLength={80} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
@@ -132,7 +103,7 @@ export function AuthForm({ initialNotice, description, onLogin }: {
           </label>}
           <label className="field">Email
             <span className="auth-input-wrap"><Mail size={19} aria-hidden="true" />
-              <input type="email" name="email" autoComplete="username" placeholder="ban@email.com" required maxLength={254} value={email} onChange={(event) => { setEmail(event.target.value); setChallenge(null); setCode(''); setNotice(''); }} />
+              <input type="email" name="email" autoComplete="username" placeholder="ban@email.com" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} />
             </span>
           </label>
           {isRegister && <label className="field">Số điện thoại <span className="field-hint">Tùy chọn</span>
@@ -155,21 +126,12 @@ export function AuthForm({ initialNotice, description, onLogin }: {
               {!password ? 'Dùng ít nhất 12 ký tự để bảo vệ khu vườn của bạn.' : passwordError || 'Độ dài mật khẩu hợp lệ.'}
             </span>}
           </label>
-          </>}
-          {verifyingEmail && <>
-            <OtpCode value={code} onChange={value=>{setCode(value);setError('');}} invalid={!!error}/>
-            <div className="auth-otp-actions">
-              <button type="button" className="text-button" onClick={() => { setEditingDetails(true); setError(''); setNotice(''); }}>Đổi email</button>
-              <button type="button" className="text-button" disabled={cooldown.remaining > 0} onClick={() => void resend()}>
-                {resendLabel(cooldown.remaining)}
-              </button>
-            </div>
-          </>}
-          {isRegister && !challenge && cooldown.remaining > 0 && <p className="field-hint">Có thể gửi lại sau {cooldown.remaining} giây.</p>}
-          <Button type="submit" busy={busy} className="auth-submit" disabled={isRegister && !challenge && cooldown.remaining > 0}>{busy ? 'Đang xử lý…' : isRegister ? verifyingEmail ? 'Xác minh và tạo tài khoản' : challenge ? 'Tiếp tục xác minh' : 'Gửi mã xác minh' : 'Đăng nhập'}</Button>
+          <button className="button button-primary auth-submit" type="submit" disabled={busy}>
+            {busy ? 'Đang xử lý…' : isRegister ? 'Tạo tài khoản' : 'Đăng nhập'}
+          </button>
         </fieldset>
       </form>
-      {!isRegister && <button type="button" className="text-button" disabled={busy} onClick={()=>setResetting(true)}>Quên mật khẩu?</button>}
+      {!isRegister && <button type="button" className="text-button" disabled={busy} onClick={() => setResetting(true)}>Quên mật khẩu?</button>}
       <div className="auth-toggle">
         <span>{isRegister ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}</span>
         <button type="button" className="text-button" disabled={busy} onClick={changeMode}>{isRegister ? 'Đăng nhập' : 'Đăng ký'}</button>

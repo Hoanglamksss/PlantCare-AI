@@ -1,6 +1,6 @@
 # Cộng đồng nhiều bài · 0.5
 
-Ngày 19/11/2026. Nguồn thực thi: [migration 0009](../../backend/migrations/0009_community_posts.sql), [router bài viết](../../backend/src/modules/community/posts.ts), [bình luận](../../backend/src/modules/community/comments.ts), [OpenAPI](../../backend/src/modules/community/social-openapi.ts). Đường dẫn dưới đây có tiền tố `/api/v1`. Tất cả yêu cầu có phiên; mọi thao tác ghi có Origin và CSRF.
+Ngày 19/11/2026, cập nhật xác thực 06/12/2026. Nguồn thực thi: [migration 0009](../../backend/migrations/0009_community_posts.sql), [router bài viết](../../backend/src/modules/community/posts.ts), [bình luận](../../backend/src/modules/community/comments.ts), [OpenAPI](../../backend/src/modules/community/social-openapi.ts). Đường dẫn dưới đây có tiền tố `/api/v1`. API yêu cầu Supabase Bearer JWT hợp lệ; thao tác ghi còn cần Origin được cho phép.
 
 ## Bài viết và ảnh
 

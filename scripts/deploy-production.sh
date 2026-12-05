@@ -10,7 +10,7 @@ flock -n 9 || { echo 'Một lượt triển khai khác đang chạy.' >&2; exit 
 mode=${1:---build}
 case "$mode" in --build|--pull) ;; *) echo 'Cách dùng: sh scripts/deploy-production.sh [--build|--pull]' >&2; exit 1 ;; esac
 test -s .env.production || { echo 'Chạy prepare-production.sh và điền cấu hình trước.' >&2; exit 1; }
-for name in postgres_password csrf_secret r2_access_key r2_secret_key origin.crt origin.key; do
+for name in postgres_password community_alias_secret r2_access_key r2_secret_key origin.crt origin.key; do
   test -s ".secrets/production/$name" || { echo "Thiếu file .secrets/production/$name" >&2; exit 1; }
 done
 if grep -Eq 'example\.|ACCOUNT_ID' .env.production; then
@@ -22,7 +22,7 @@ test "${#domain}" -le 253 && printf '%s' "$domain" | grep -Eq '^([a-z0-9]([a-z0-
 export APP_DOMAIN="$domain"
 # File-based Compose secrets retain host permissions. Keep the parent private
 # and allow the designated Node/nginx users to read their mounted files.
-chmod 444 .secrets/production/postgres_password .secrets/production/csrf_secret \
+chmod 444 .secrets/production/postgres_password .secrets/production/community_alias_secret \
   .secrets/production/r2_access_key .secrets/production/r2_secret_key \
   .secrets/production/origin.crt .secrets/production/origin.key
 compose() { docker compose --env-file .env.production -f compose.production.yaml "$@"; }

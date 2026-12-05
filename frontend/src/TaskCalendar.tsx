@@ -85,7 +85,6 @@ export function DayTasks({
     try {
       await request(`/tasks/${item.id}/occurrences/${date}`, {
         method: 'PUT',
-        csrfToken: session.csrfToken,
         body: {
           status
         }

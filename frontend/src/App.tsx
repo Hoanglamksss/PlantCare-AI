@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarClock, Camera, Leaf, LogIn, MessageCircle, ShieldCheck, UsersRound } from 'lucide-react';
 import { ApiError, displayError, isCropCode, request } from './api';
 import type { AccountProfile, CropCode, Plant, Session } from './api';
+import { getSupabaseClient, SupabaseSetupError } from './supabase';
 import { Chat } from './Chat';
 import { Community } from './Community';
 import { Diagnosis } from './Diagnosis';
@@ -15,6 +16,8 @@ import { Brand, ErrorNotice } from './ui';
 import { Schedule } from './Schedule';
 import { AdminPanel } from './AdminPanel';
 import { Notifications, NotificationInbox } from './Notifications';
+import { PasswordReset } from './PasswordReset';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type Page = 'home' | 'garden' | 'schedule' | 'scan' | 'chat' | 'profile' | 'settings' | 'community' | 'login' | 'notifications' | 'admin';
 
@@ -62,6 +65,7 @@ export function App() {
   const [checkVersion, setCheckVersion] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [profileLoad, setProfileLoad] = useState<{ owner: string; profile?: AccountProfile; error?: string }>();
   const [profileVersion, setProfileVersion] = useState(0);
   const main = useRef<HTMLElement>(null);
@@ -99,40 +103,79 @@ export function App() {
   }, [page]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void request<Session>('/auth/me', { signal: controller.signal })
-      .then((session) => {
-        if (!controller.signal.aborted) setAuth({ status: 'authenticated', session });
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
+    let active = true;
+    let generation = 0;
+    let client: SupabaseClient;
+    try {
+      client = getSupabaseClient();
+    } catch (error) {
+      setAuth({ status: 'error', message: error instanceof SupabaseSetupError ? error.message : displayError(error) });
+      return;
+    }
+
+    const resolveAccount = async (hasSession: boolean) => {
+      const current = ++generation;
+      if (!hasSession) {
+        setAuth({ status: 'guest' });
+        setProfileLoad(undefined);
+        setOpenedPlant(undefined);
+        return;
+      }
+      setAuth({ status: 'loading' });
+      try {
+        const result = await request<{ user: Session['user'] }>('/auth/me');
+        if (active && current === generation) setAuth({ status: 'authenticated', session: { user: result.user } });
+      } catch (error) {
+        if (!active || current !== generation) return;
         if (error instanceof ApiError && error.status === 401) {
-          setAuth({ status: 'guest' });
+          setAuth({ status: 'guest', notice: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' });
         } else {
           setAuth({ status: 'error', message: displayError(error) });
         }
-      });
-    return () => controller.abort();
+      }
+    };
+
+    const { data: { subscription } } = client.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
+      if (!nextSession) {
+        setPasswordRecovery(false);
+        void resolveAccount(false);
+        return;
+      }
+      window.setTimeout(() => { if (active) void resolveAccount(true); }, 0);
+    });
+    void client.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) setAuth({ status: 'error', message: 'Không thể khôi phục phiên đăng nhập. Vui lòng thử lại.' });
+      else void resolveAccount(Boolean(data.session));
+    }).catch((error: unknown) => {
+      if (active) setAuth({ status: 'error', message: displayError(error) });
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, [checkVersion]);
 
   const expireSession = useCallback(() => {
     if (!session || latestSession.current !== session) return;
+    void getSupabaseClient().auth.signOut({ scope: 'local' });
     setLogoutError('');
     setProfileLoad(undefined);
     setAuth({ status: 'guest', notice: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' });
   }, [session]);
 
-  async function logout(session: Session) {
+  async function logout() {
     setLoggingOut(true);
     setLogoutError('');
     try {
-      await request('/auth/logout', { method: 'POST', csrfToken: session.csrfToken });
+      const { error } = await getSupabaseClient().auth.signOut();
+      if (error) throw error;
       setProfileLoad(undefined);setOpenedPlant(undefined);
       setAuth({ status: 'guest' });
       navigate('home');
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) expireSession();
-      else setLogoutError(displayError(error));
+    } catch {
+      setLogoutError('Chưa thể đăng xuất. Vui lòng thử lại.');
     } finally {
       setLoggingOut(false);
     }
@@ -141,8 +184,8 @@ export function App() {
   const accountId = session?.user.id;
   const currentProfile = profileLoad?.owner === accountId ? profileLoad : undefined;
   const profile = currentProfile?.profile;
-  const controls = session && { csrfToken: session.csrfToken, onExpired: expireSession };
-  const visiblePage = session && !session.user.emailVerifiedAt && page !== 'home' ? 'profile' : session && page === 'login' ? 'profile' : page;
+  const controls = session && { onExpired: expireSession };
+  const visiblePage = passwordRecovery ? 'login' : session && !session.user.emailVerifiedAt && page !== 'home' ? 'profile' : session && page === 'login' ? 'profile' : page;
 
   useEffect(() => {
     if (!accountId) return;
@@ -160,13 +203,13 @@ export function App() {
     return () => controller.abort();
   }, [accountId, profileVersion, expireSession]);
 
-  useEffect(() => {
-    const reload = () => setCheckVersion(v=>v+1);
-    window.addEventListener('email-verified',reload);
-    return () => window.removeEventListener('email-verified',reload);
-  },[]);
-
   function renderPage() {
+    if (passwordRecovery) {
+      return <PasswordReset recovery back={(message) => {
+        setPasswordRecovery(false);
+        if (message) setAuth({ status: 'guest', notice: message });
+      }} />;
+    }
     if (visiblePage === 'home') return <Home key={accountId ?? 'guest'} session={session} profile={profile} onExpired={expireSession}
       onNavigate={navigate} onOpenPlant={(plant) => {if(session)setOpenedPlant({owner:session.user.id,plant});navigate('garden', new URLSearchParams({ plant: plant.id }));}} onExploreCrop={exploreCrop} />;
     if (controls && session) {
@@ -181,13 +224,12 @@ export function App() {
       if (visiblePage === 'chat') return <Chat key={`${session.user.id}:${route.crop ?? ''}`} session={session} onExpired={expireSession} initialCrop={route.crop} />;
       if (visiblePage === 'community') return <Community key={session.user.id} {...controls} onNavigate={navigate} />;
       return <ProfileSettings key={session.user.id} session={session} profile={profile} loadError={currentProfile?.error} logoutError={logoutError}
-        onRemoved={()=>{setAuth({status:'guest',notice:'Đã xóa tài khoản.'});setProfileLoad(undefined);navigate('login');}} loggingOut={loggingOut} onLogout={() => void logout(session)} onExpired={expireSession} onRetry={() => {
+        loggingOut={loggingOut} onLogout={() => void logout()} onExpired={expireSession} onRetry={() => {
           setProfileLoad(undefined);
           setProfileVersion((version) => version + 1);
         }} onSaved={(saved) => setProfileLoad({ owner: session.user.id, profile: saved })} onCredentialsChanged={() => {
           setProfileLoad(undefined);
-          setAuth({ status: 'guest', notice: 'Đã cập nhật thông tin đăng nhập. Vui lòng đăng nhập lại.' });
-          navigate('login');
+          setCheckVersion((version) => version + 1);
         }} />;
     }
 
@@ -195,8 +237,8 @@ export function App() {
       <div className="auth-screen">
         <section className="auth-content">
           {auth.status === 'guest' && (
-            <AuthForm initialNotice={auth.notice} description={privatePageDescriptions[page]} onLogin={(loggedIn) => {
-              setAuth({ status: 'authenticated', session: loggedIn });
+            <AuthForm initialNotice={auth.notice} description={privatePageDescriptions[page]} onLogin={() => {
+              setAuth({ status: 'loading' });
               if (readRoute().page === 'login') navigate('home');
             }} />
           )}

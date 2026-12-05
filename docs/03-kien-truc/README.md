@@ -46,7 +46,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    Web[React cùng origin] -->|REST và cookie phiên| Api
+    Web[React Vite] -->|REST Bearer JWT| Api
     subgraph Backend[Backend Node.js và TypeScript dùng chung mã nguồn và image]
         Api[Tiến trình HTTP API và OpenAPI]
         Auth[Auth và phiên]
@@ -135,9 +135,9 @@ sequenceDiagram
 
 ## Bảo mật và tải
 
-- Băm mật khẩu bằng Argon2id với salt riêng. Sau đăng nhập cấp cookie phiên `Secure`, `HttpOnly`, `SameSite=Lax` trên HTTPS. Xoay phiên khi đăng nhập và thu hồi khi đăng xuất hoặc hết hạn. API kiểm tra `Origin` theo danh sách cho phép với các thao tác ghi từ trình duyệt. Thao tác đã đăng nhập còn phải có `X-CSRF-Token` lấy từ đăng nhập hoặc `/api/v1/auth/me`. [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) · [OWASP CSRF Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
-- Mọi truy vấn cá nhân lọc theo ID sở hữu lấy từ phiên. `GET /api/v1/diagnoses/{diagnosisId}/photo` đọc ảnh sau kiểm tra quyền và gửi `Cache-Control: private, no-store`. Khóa object, thông tin đăng nhập, cookie, CSRF token và nội dung ảnh nằm ngoài log, lỗi trả về, tài liệu Swagger và ảnh minh chứng. Log dùng mã yêu cầu và mã lỗi an toàn. Chỉ cache tài nguyên tĩnh công khai.
-- Giới hạn đăng nhập theo IP và tài khoản. Giới hạn đồng thời khi tải ảnh, giới hạn DB pool và thời gian xử lý, tách CPU/RAM của Python khỏi API. Sức chứa ban đầu đề xuất tối đa 5 tác vụ chưa kết thúc trên một tài khoản, 100 tác vụ toàn hệ thống. Ước tính sức chứa trước khi xử lý ảnh và kiểm tra lại trong giao dịch tạo tác vụ. Trả `429` khi chạm hạn mức tài khoản và `503` có `Retry-After` khi hết sức chứa chung. React giảm tần suất hỏi trạng thái khi chờ lâu và dừng khi hoàn tất. Điều chỉnh ngưỡng theo số liệu của [kiểm thử tải](../06-kiem-thu/README.md).
+- Supabase Auth quản lý mật khẩu, phiên và refresh token. Backend xác minh JWT bằng JWKS, issuer, audience và thời hạn; chỉ tin `app_metadata.role` đã ký cho quyền Admin. Mọi thao tác ghi kiểm tra Origin. Legacy password hashes trong PostgreSQL được giữ nguyên nhưng không còn dùng để đăng nhập. Khóa, token và nội dung riêng không ghi log.
+- Mọi truy vấn cá nhân lọc theo ID sở hữu lấy từ JWT đã xác minh. `GET /api/v1/diagnoses/{diagnosisId}/photo` đọc ảnh sau kiểm tra quyền và gửi `Cache-Control: private, no-store`. Token, khóa object và nội dung ảnh không xuất hiện trong log, lỗi trả về, tài liệu Swagger hay ảnh minh chứng. Log dùng mã yêu cầu và mã lỗi an toàn. Chỉ cache tài nguyên tĩnh công khai.
+- Supabase Auth chịu trách nhiệm rate limit đăng nhập/xác minh. Backend giữ giới hạn đồng thời khi tải ảnh, giới hạn DB pool và thời gian xử lý, tách CPU/RAM của Python khỏi API. Sức chứa ban đầu đề xuất tối đa 5 tác vụ chưa kết thúc trên một tài khoản, 100 tác vụ toàn hệ thống. Ước tính sức chứa trước khi xử lý ảnh và kiểm tra lại trong giao dịch tạo tác vụ. Trả `429` khi chạm hạn mức tài khoản và `503` có `Retry-After` khi hết sức chứa chung. React giảm tần suất hỏi trạng thái khi chờ lâu và dừng khi hoàn tất. Điều chỉnh ngưỡng theo số liệu của [kiểm thử tải](../06-kiem-thu/README.md).
 
 ## Lịch và thông báo đã triển khai
 

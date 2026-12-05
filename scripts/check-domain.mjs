@@ -16,8 +16,8 @@ async function check(path, options, status, code) {
   console.log(`PASS ${path} → ${status} ${code}`);
 }
 
-async function checkLogin(originHeader, status, code) {
-  await check('/api/v1/auth/login', {
+async function checkProtectedMutation(originHeader, status, code) {
+  await check('/api/v1/plants', {
     method: 'POST',
     headers: { Origin: originHeader, 'Content-Type': 'application/json' },
     body: '{}',
@@ -25,5 +25,5 @@ async function checkLogin(originHeader, status, code) {
 }
 
 await check('/api/v1/auth/me', undefined, 401, 'AUTH_REQUIRED');
-await checkLogin(origin.origin, 400, 'INVALID_INPUT');
-await checkLogin('https://untrusted.example.invalid', 403, 'ORIGIN_FORBIDDEN');
+await checkProtectedMutation(origin.origin, 401, 'AUTH_REQUIRED');
+await checkProtectedMutation('https://untrusted.example.invalid', 403, 'ORIGIN_FORBIDDEN');

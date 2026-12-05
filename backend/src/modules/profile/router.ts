@@ -1,10 +1,7 @@
-import { hash, verify } from '@node-rs/argon2';
 import { Router, type RequestHandler } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { HttpError } from '../../errors.js';
-import { accountEmail, currentPassword, newPassword, passwordOptions, passwordValidationError, rejectCredentialRate, withPasswordWork } from '../auth/credentials.js';
-import { accountEmailChallenges, emailProof, invalidEmailProof } from '../auth/account-email-challenge.js';
 import { AttemptWindow } from '../auth/throttle.js';
 import { reservePhoto, type PhotoReservation } from '../media/photos.js';
 import { MissingPhoto, type PhotoServices } from '../media/services.js';
@@ -15,20 +12,8 @@ const profileUpdate = z.strictObject({
   displayName: profileDisplayName.nullable().optional(),
   phone: profilePhone.nullable().optional(),
 }).refine((value) => value.displayName !== undefined || value.phone !== undefined);
-const credentialsUpdate = z.strictObject({
-  currentPassword,
-  email: accountEmail.optional(),
-  newPassword: newPassword.optional(),
-  challengeId: emailProof.challengeId.optional(),
-  code: emailProof.code.optional(),
-}).refine((value) => value.email !== undefined || value.newPassword !== undefined);
 const avatarQuery = z.strictObject({ version: z.uuid().optional() });
 const readAvatar = photoUpload(32);
-
-interface AccountCredentials {
-  email: string;
-  passwordHash: string;
-}
 
 interface ProfileRow {
   email: string;
@@ -45,8 +30,7 @@ const avatarUnavailable = () => new HttpError(503, 'AVATAR_UNAVAILABLE', 'Dịch
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) {
-    throw passwordValidationError(result.error)
-      ?? new HttpError(400, 'INVALID_INPUT', 'Dữ liệu hồ sơ không hợp lệ.');
+    throw new HttpError(400, 'INVALID_INPUT', 'Dữ liệu hồ sơ không hợp lệ.');
   }
   return result.data;
 }
@@ -70,64 +54,6 @@ async function transaction<T>(pool: Pool, action: (client: PoolClient) => Promis
     throw error;
   } finally {
     client.release();
-  }
-}
-
-async function changeCredentials(
-  pool: Pool, owner: string, tokenHash: string, input: z.infer<typeof credentialsUpdate>,
-  challenges: ReturnType<typeof accountEmailChallenges>,
-) {
-  const { rows: [before] } = await pool.query<AccountCredentials>(`
-    SELECT email, mat_khau_bam AS "passwordHash" FROM accounts WHERE id = $1 AND yeu_cau_xoa_luc IS NULL
-  `, [owner]);
-  if (!before) throw unauthorized();
-  if (!await verify(before.passwordHash, input.currentPassword)) {
-    throw new HttpError(403, 'INVALID_CURRENT_PASSWORD', 'Mật khẩu hiện tại không đúng.');
-  }
-  if (input.email === before.email && input.newPassword === undefined) {
-    throw new HttpError(400, 'CREDENTIALS_UNCHANGED', 'Nhập email mới hoặc mật khẩu mới.');
-  }
-  const changedEmail = input.email && input.email !== before.email ? input.email : null;
-  const { challengeId, code } = input;
-  if (changedEmail && (!challengeId || !code)) throw invalidEmailProof();
-  const newHash = input.newPassword !== undefined ? await hash(input.newPassword, passwordOptions) : before.passwordHash;
-
-  try {
-    const saved = await transaction(pool, async (client) => {
-      // Recheck the verified credentials under the same account lock used during login.
-      const { rowCount: matches } = await client.query(`
-        SELECT 1 FROM accounts
-        WHERE id = $1 AND email = $2 AND mat_khau_bam = $3 AND yeu_cau_xoa_luc IS NULL
-        FOR UPDATE
-      `, [owner, before.email, before.passwordHash]);
-      if (!matches) throw new HttpError(409, 'CREDENTIALS_CHANGED', 'Thông tin đăng nhập đã thay đổi. Vui lòng đăng nhập lại.');
-
-      const { rowCount: activeSession } = await client.query(`
-        SELECT 1 FROM sessions
-        WHERE tai_khoan_id = $1 AND token_bam = $2 AND thu_hoi_luc IS NULL
-          AND het_han_luc > clock_timestamp()
-        FOR UPDATE
-      `, [owner, tokenHash]);
-      if (!activeSession) throw unauthorized();
-
-      if (changedEmail && !await challenges.consume(client, { purpose: 'change', subject: owner, email: changedEmail }, { challengeId: challengeId!, code: code! })) {
-        return false;
-      }
-      await client.query('UPDATE accounts SET email = $2, mat_khau_bam = $3, email_xac_minh_luc = CASE WHEN email = $2 THEN email_xac_minh_luc ELSE clock_timestamp() END WHERE id = $1',
-        [owner, input.email ?? before.email, newHash]);
-      if (input.email && input.email !== before.email) {
-        await client.query('DELETE FROM email_verification_codes WHERE tai_khoan_id = $1', [owner]);
-      }
-      await client.query('UPDATE sessions SET thu_hoi_luc = clock_timestamp() WHERE tai_khoan_id = $1 AND thu_hoi_luc IS NULL', [owner]);
-      return true;
-    });
-    if (!saved) throw invalidEmailProof();
-  } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === '23505'
-      && 'constraint' in error && error.constraint === 'accounts_email_key') {
-      throw new HttpError(409, 'EMAIL_IN_USE', 'Email này đã được sử dụng.');
-    }
-    throw error;
   }
 }
 
@@ -171,11 +97,8 @@ async function replaceAvatar(pool: Pool, owner: string, replacement: PhotoReserv
 export function createProfileRouter(
   pool: Pool, services: PhotoServices | undefined, requireSession: RequestHandler, requireCsrf: RequestHandler,
   uploadSlots: PhotoUploadSlots,
-  csrfSecret: string,
 ) {
   const router = Router();
-  const challenges = accountEmailChallenges(pool, csrfSecret);
-  const credentialAttempts = new AttemptWindow(8);
   const avatarAttempts = new AttemptWindow(15);
 
   router.get('/profile', requireSession, async (req, res) => {
@@ -197,36 +120,8 @@ export function createProfileRouter(
     res.json(stats);
   });
 
-  router.delete('/profile', requireSession, requireCsrf, async (req,res) => {
-    const {currentPassword: password}=parse(z.strictObject({currentPassword}),req.body);
-    const {user,tokenHash}=req.auth!;
-    const wait=credentialAttempts.retryAfter(user.id);
-    if(wait) rejectCredentialRate(res,wait);
-    await withPasswordWork(res,async()=> {
-      await transaction(pool,async client=>{
-        await client.query('SELECT pg_advisory_xact_lock(87234811,2)');
-        const {rows:[account]}=await client.query(`SELECT a.mat_khau_bam AS hash,a.vai_tro AS role FROM accounts a
-          JOIN sessions s ON s.tai_khoan_id=a.id WHERE a.id=$1 AND s.token_bam=$2 AND s.thu_hoi_luc IS NULL
-          AND s.het_han_luc>now() AND a.yeu_cau_xoa_luc IS NULL FOR UPDATE OF a,s`,[user.id,tokenHash]);
-        if(!account) throw unauthorized();
-        if(!await verify(account.hash,password)) throw new HttpError(403,'INVALID_CURRENT_PASSWORD','Mật khẩu hiện tại không đúng.');
-        if(account.role==='admin') {
-          const other=await client.query("SELECT 1 FROM accounts WHERE vai_tro='admin' AND id<>$1 AND yeu_cau_xoa_luc IS NULL LIMIT 1",[user.id]);
-          if(!other.rowCount) throw new HttpError(409,'LAST_ADMIN_REQUIRED','Cần có một quản trị viên khác trước khi xóa tài khoản.');
-        }
-        await client.query('DELETE FROM account_email_challenges WHERE subject=$1 OR email=$2',[user.id,user.email]);
-        await client.query('DELETE FROM notifications WHERE tai_khoan_id=$1',[user.id]);
-        await client.query('DELETE FROM care_schedules WHERE tai_khoan_id=$1',[user.id]);
-        await client.query('DELETE FROM diagnoses WHERE tai_khoan_id=$1',[user.id]);
-        await client.query('DELETE FROM user_plants WHERE tai_khoan_id=$1',[user.id]);
-        await client.query('DELETE FROM account_profiles WHERE tai_khoan_id=$1',[user.id]);
-        await client.query('DELETE FROM community_post_comments WHERE tai_khoan_id=$1',[user.id]);
-        await client.query(`UPDATE images SET tai_khoan_id=NULL,trang_thai_luu_tru='pending_delete',
-          thu_xoa_lai_luc=greatest(clock_timestamp(),thu_xoa_lai_luc) WHERE tai_khoan_id=$1`,[user.id]);
-        await client.query('DELETE FROM accounts WHERE id=$1',[user.id]);
-      });
-      res.clearCookie('plantcare_session',{path:'/'}).status(204).end();
-    });
+  router.delete('/profile', requireSession, () => {
+    throw new HttpError(410, 'ACCOUNT_DELETION_UNAVAILABLE', 'Xóa tài khoản hiện chưa khả dụng.');
   });
 
   router.patch('/profile', requireSession, requireCsrf, async (req, res) => {
@@ -247,34 +142,6 @@ export function createProfileRouter(
       input.displayName !== undefined, input.phone !== undefined]);
     if (!profile) throw unauthorized();
     res.json(profileResponse(profile));
-  });
-
-  router.post('/profile/credentials/email/send', requireSession, requireCsrf, async (req, res) => {
-    const { email, currentPassword: password } = parse(z.strictObject({ email: accountEmail, currentPassword }), req.body);
-    const user = req.auth!.user;
-    if (email === user.email) throw new HttpError(400, 'CREDENTIALS_UNCHANGED', 'Hãy nhập địa chỉ email mới.');
-    const cooldown = credentialAttempts.retryAfter(user.id);
-    if (cooldown > 0) rejectCredentialRate(res, cooldown);
-    await withPasswordWork(res, async () => {
-      const { rows: [account] } = await pool.query<{ passwordHash: string }>(
-        'SELECT mat_khau_bam AS "passwordHash" FROM accounts WHERE id = $1 AND email = $2 AND yeu_cau_xoa_luc IS NULL',
-        [user.id, user.email],
-      );
-      if (!account || !await verify(account.passwordHash, password)) {
-        throw new HttpError(403, 'INVALID_CURRENT_PASSWORD', 'Mật khẩu hiện tại không đúng.');
-      }
-      const challengeId = await challenges.send({ purpose: 'change', subject: user.id, email }, req.ip ?? 'unknown', res.locals.requestId);
-      res.json({ challengeId });
-    });
-  });
-
-  router.patch('/profile/credentials', requireSession, requireCsrf, async (req, res) => {
-    const input = parse(credentialsUpdate, req.body);
-    const { user, tokenHash } = req.auth!;
-    const cooldown = credentialAttempts.retryAfter(user.id);
-    if (cooldown > 0) rejectCredentialRate(res, cooldown);
-    await withPasswordWork(res, () => changeCredentials(pool, user.id, tokenHash, input, challenges));
-    res.status(204).end();
   });
 
   router.put('/profile/avatar', requireSession, requireCsrf, async (req, res) => {

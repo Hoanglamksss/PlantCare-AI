@@ -4,7 +4,7 @@ PostgreSQL giữ tài khoản, danh mục, nhật ký, chẩn đoán và công v
 
 [Ràng buộc SQL](rang-buoc.md) · [Vòng đời dữ liệu](vong-doi-du-lieu.md) · [Hợp đồng API](../03-kien-truc/api.md)
 
-[Ảnh sơ đồ bản 0.5](../07-so-do/README.md) là snapshot lịch sử dựng ngày 19/11/2026 từ metadata PostgreSQL đã áp dụng `0001`–`0011`; sơ đồ chưa thể hiện phần mở rộng `0012`–`0017`. Migration mới nhất trong mã là `0017`, chưa được xác nhận đã áp dụng trên Compose/staging ở phiên kiểm tra 05/12/2026. Kết quả kiểm tra hiện tại ghi ở [trạng thái](../02-phat-trien/trang-thai.md). [Bản nháp thiết kế cũ](du-thao/README.md) chỉ để tham khảo lịch sử.
+[Ảnh sơ đồ bản 0.5](../07-so-do/README.md) là snapshot lịch sử dựng ngày 19/11/2026 từ metadata PostgreSQL đã áp dụng `0001`–`0011`; sơ đồ chưa thể hiện phần mở rộng `0012`–`0018`. Migration mới nhất trong mã là `0018`, bổ sung liên kết Supabase Auth mà không xóa tài khoản, OTP cũ, phiên hay dữ liệu nghiệp vụ. Chưa xác nhận migration trên staging. Kết quả kiểm tra hiện tại ghi ở [trạng thái](../02-phat-trien/trang-thai.md). [Bản nháp thiết kế cũ](du-thao/README.md) chỉ để tham khảo lịch sử.
 
 Các migration bổ sung sau ERD v2 gồm [0002](../../backend/migrations/0002_community.sql) cho cộng đồng, [0003](../../backend/migrations/0003_symptom_screening.sql) cho kết quả sàng lọc, [0004](../../backend/migrations/0004_home_crops.sql) cho ba loài cây và [0005](../../backend/migrations/0005_journal_photos.sql) cho nhật ký ảnh. [0006](../../backend/migrations/0006_journal_gallery.sql) chuyển ảnh cũ từ `care_logs.anh_id` sang `care_log_photos`. Khóa ngoại ghép giữ ghi chú và từng ảnh cùng chủ, vị trí từ 0 đến 3 xác định thứ tự.
 
@@ -21,6 +21,7 @@ Các migration bổ sung sau ERD v2 gồm [0002](../../backend/migrations/0002_c
 | [0015 · Inbox](../../backend/migrations/0015_inbox.sql) | Thêm loại thông báo, thông báo hệ thống/chẩn đoán/cộng đồng và cho phép ảnh tách chủ khi tài khoản bị xóa. |
 | [0016 · Lịch theo lần](../../backend/migrations/0016_care_tasks.sql) | Đổi bảng vật lý thành `care_tasks`, giữ view tương thích `care_schedules`, thêm `task_completions` theo ngày. |
 | [0017 · Kênh nhắc](../../backend/migrations/0017_delivery.sql) | Thêm tùy chọn email, thiết bị Push và hàng đợi chuyển phát có retry. |
+| [0018 · Supabase Auth](../../backend/migrations/0018_supabase_auth.sql) | Thêm `accounts.supabase_user_id` duy nhất và cho phép password hash cũ là `NULL` cho JIT user mới. Không xóa bảng/dữ liệu cũ. |
 
 ## Sơ đồ nền tảng ERD v2 rút gọn
 
@@ -149,7 +150,7 @@ erDiagram
 
 | Nhóm | Quy tắc |
 | --- | --- |
-| Tài khoản | Email chuẩn hóa và duy nhất. Mật khẩu băm Argon2id. `vai_tro` có hai giá trị `user` và `admin`, mặc định `user`. Admin được cấp qua quy trình vận hành. Lưu bản băm token phiên. |
+| Tài khoản | Email chuẩn hóa và duy nhất; `supabase_user_id` nullable/unique ánh xạ Supabase Auth. `mat_khau_bam` legacy giữ nguyên, có thể NULL cho JIT user mới. `vai_tro` là bản chiếu `user`/`admin`; quyền nguồn chỉ lấy từ `app_metadata.role` đã xác minh. Bảng phiên legacy giữ nguyên nhưng không còn dùng xác thực. |
 | Cây và nhật ký | Lấy `tai_khoan_id` từ phiên. Tra nhật ký qua cây thuộc chủ sở hữu. Loài của cây giữ cố định từ lúc tạo. Khi ngừng theo dõi, lưu thời điểm lưu trữ để giữ lịch sử. |
 | Ảnh và chẩn đoán | `anh_id`, `tai_khoan_id` và `loai_cay_chon_id` bắt buộc. `UNIQUE (anh_id)` giữ mỗi ảnh thuộc tối đa một chẩn đoán. Khóa ngoại ghép kiểm tra ảnh cùng chủ. Khi có `cay_nguoi_dung_id`, khóa ngoại ba cột kiểm tra cây cùng chủ và đúng loài. Chẩn đoán riêng để trống `cay_nguoi_dung_id`. |
 | Danh mục và hướng dẫn | Mã bệnh duy nhất theo loài. Số phiên bản duy nhất theo bệnh. Tối đa một hướng dẫn đang xuất bản cho mỗi bệnh. Khi xuất bản bản mới, chuyển bản đang dùng sang `retired` trong cùng giao dịch. Giữ bản đã xuất bản để truy lại lịch sử. |
@@ -202,7 +203,7 @@ Sơ đồ trên rút gọn để đọc quan hệ. Danh sách đầy đủ cột
 
 `task_completions(task_id,date)` lưu trạng thái `done`/`skipped` và thời điểm thao tác; xóa trạng thái mở lại công việc. API mở rộng rule thành từng ngày theo khoảng truy vấn, không lưu một hàng occurrence cho mỗi lần lặp. Kênh email và Push dùng `reminder_preferences`, `push_devices`, `reminder_deliveries`; thông báo đã đọc không được hiểu là hoàn thành chăm sóc. Không tự sinh care log khi hoàn tất. [API thực tế](../03-kien-truc/api.md)
 
-Migration 0012 thêm chat_turns (theo tài khoản, tham chiếu lượt sàng lọc có thể xóa), email_verification_codes (một mã HMAC đang theo dõi cho mỗi tài khoản) và accounts.email_xac_minh_luc.
+Migration 0012 thêm chat_turns (theo tài khoản, tham chiếu lượt sàng lọc có thể xóa), email_verification_codes (mã HMAC cũ, hiện không còn được sử dụng) và accounts.email_xac_minh_luc.
 
 Migration 0013 thêm account_email_challenges (OTP theo mục đích, email và tài khoản khi đổi địa chỉ) và chat_turns.plant_id tham chiếu user_plants; backend kiểm tra chủ sở hữu trước khi đọc ngữ cảnh.
 
@@ -214,6 +215,7 @@ Migration 0013 thêm account_email_challenges (OTP theo mục đích, email và 
 | 0015 | Thêm loại thông báo và liên kết lịch/cây tùy chọn. Trigger cho tài khoản mới, kết quả chẩn đoán và bình luận mới. Ảnh chờ xóa có thể tách chủ tài khoản để worker xóa object sau khi xóa tài khoản |
 | 0016 | Chuyển bảng cũ thành care_tasks, giữ nguyên id, các khóa ngoại và lịch hiện có. View care_schedules duy trì đường đọc/ghi cũ. start_at và recurrence_rule suy ra từ quy tắc theo UTC+7. task_completions khóa chính (task_id,date), phân biệt done và skipped |
 | 0017 | reminder_preferences lưu tùy chọn email. push_devices lưu endpoint theo thiết bị. reminder_deliveries lưu từng lượt chuyển phát, lease và số lần thử. Khi xóa thông báo hoặc thiết bị, các lượt liên quan được thu hồi |
+| 0018 | accounts.supabase_user_id liên kết tài khoản PostgreSQL với UUID `sub` của Supabase Auth, có UNIQUE constraint. `mat_khau_bam` có thể NULL cho tài khoản JIT. Các bảng OTP/session cũ và dữ liệu liên quan được giữ nguyên, không còn dùng để xác thực request |
 
 ### Quay lui
 
@@ -226,3 +228,5 @@ Get-Content -Raw -Encoding utf8 backend/migrations/down/0017_delivery.sql | dock
 ```
 
 Mỗi tệp down chạy trong giao dịch và xóa đúng mục trong schema_migrations. Chỉ khởi động lại migrator của bản mới khi muốn nâng cấp trở lại.
+
+Không có rollback SQL cho `0018`: xóa cột mapping sẽ làm mất liên kết Supabase và không an toàn sau khi phát sinh tài khoản mới. Khi cần quay lui phiên bản ứng dụng, giữ migration và schema `0018`; không khôi phục backend auth cũ nếu đã có tài khoản/JWT Supabase hoạt động mà chưa có kế hoạch chuyển đổi được duyệt.

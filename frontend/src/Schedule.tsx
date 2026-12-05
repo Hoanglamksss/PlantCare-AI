@@ -79,7 +79,7 @@ export function Schedule({ session, onExpired, initialPlant, suggestion, adding 
     const controller = new AbortController();
     actions.current = controller;
     return () => { controller.abort(); };
-  }, [session.user.id, session.csrfToken]);
+  }, [session.user.id]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -120,7 +120,7 @@ export function Schedule({ session, onExpired, initialPlant, suggestion, adding 
             }
             const { id: clientId, ...fields } = item as Record<string, unknown>;
             try {
-              await request('/schedules', { method: 'POST', csrfToken: session.csrfToken,
+              await request('/schedules', { method: 'POST',
                 body: { ...fields, clientId }, signal: controller.signal });
             } catch (failure) {
               if (failure instanceof ApiError && [400, 404, 409].includes(failure.status)) {
@@ -152,7 +152,7 @@ export function Schedule({ session, onExpired, initialPlant, suggestion, adding 
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [session.user.id, session.csrfToken, onExpired, version]);
+  }, [session.user.id, onExpired, version]);
 
   async function save(next: ScheduleItem) {
     const signal = actions.current?.signal;
@@ -164,7 +164,7 @@ export function Schedule({ session, onExpired, initialPlant, suggestion, adding 
       : { ...fields, clientId: id };
     if (original && !Object.keys(body).length) { setEditing(null); setFormOpen(false); return; }
     const saved = await request<ScheduleItem>(original ? `/schedules/${id}` : '/schedules', {
-      method: original ? 'PATCH' : 'POST', body, csrfToken: session.csrfToken, signal,
+      method: original ? 'PATCH' : 'POST', body, signal,
     });
     if (signal.aborted) return;
     toast(original ? 'Đã cập nhật lịch.' : 'Đã tạo lịch chăm sóc.');
@@ -182,13 +182,13 @@ export function Schedule({ session, onExpired, initialPlant, suggestion, adding 
     setError('');
     try {
       if (remove) {
-        await request(`/schedules/${item.id}`, { method: 'DELETE', csrfToken: session.csrfToken, signal });
+        await request(`/schedules/${item.id}`, { method: 'DELETE', signal });
         if (signal.aborted) return;
         setSchedules((current) => current.filter((entry) => entry.id !== item.id));
         setDeleting(null);
       } else {
         const saved = await request<ScheduleItem>(`/schedules/${item.id}`, {
-          method: 'PATCH', body: { active: !item.active }, csrfToken: session.csrfToken, signal,
+          method: 'PATCH', body: { active: !item.active }, signal,
         });
         if (signal.aborted) return;
         setSchedules((current) => current.map((entry) => entry.id === item.id ? saved : entry));
@@ -230,7 +230,7 @@ export function Schedule({ session, onExpired, initialPlant, suggestion, adding 
       <p className="muted">Lịch lưu trong tài khoản · Giờ Việt Nam (UTC+7). Nhắc việc xuất hiện trong chuông thông báo.</p>
       <TaskCalendar selected={selected} select={select} session={session} onExpired={onExpired} revision={version+calendarVersion+schedules.length}
         edit={id=>{const item=schedules.find(s=>s.id===id);if(item){setEditing(item);setFormOpen(true);}}} remove={id=>setDeleting(schedules.find(s=>s.id===id) ?? null)}/>
-      <CareSuggestion csrfToken={session.csrfToken} plants={activePlants} onExpired={onExpired}/>
+      <CareSuggestion plants={activePlants} onExpired={onExpired}/>
       <details className="schedule-manage"><summary>Quản lý tất cả lịch ({schedules.length})</summary>
       <div className="schedule-toolbar">
         <div className="filters schedule-filters" aria-label="Lọc lịch chăm sóc">

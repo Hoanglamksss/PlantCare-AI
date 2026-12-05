@@ -1,7 +1,12 @@
 import {upload} from './upload';
+import { freshAccessToken, getSupabaseClient, SupabaseSetupError } from './supabase';
 export type Session = {
-  user: { id: string; email: string; role: 'user' | 'admin'; emailVerifiedAt: string | null };
-  csrfToken: string;
+  user: {
+    id: string;
+    email: string;
+    role: 'user' | 'admin';
+    emailVerifiedAt: string | null;
+  };
 };
 
 export type AccountProfile = {
@@ -76,27 +81,43 @@ export class ApiError extends Error {
 type RequestOptions = {
   method?: 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: Record<string, unknown> | FormData;
-  csrfToken?: string;
   idempotencyKey?: string;
   signal?: AbortSignal;
 };
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, csrfToken, idempotencyKey, signal } = options;
+  const { method = 'GET', body, idempotencyKey, signal } = options;
   const headers = new Headers({ Accept: 'application/json' });
   const multipart = body instanceof FormData;
   if (body && !multipart) headers.set('Content-Type', 'application/json');
-  if (csrfToken) headers.set('X-CSRF-Token', csrfToken);
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
 
-  const response = multipart ? await upload("/api/v1"+path, method, headers, body,signal) : await fetch(`/api/v1${path}`, {
-    method,
-    body: body ? JSON.stringify(body) : undefined,
-    headers,
-    credentials: 'same-origin',
-    cache: 'no-store',
-    signal,
-  });
+  let token: string | null;
+  try {
+    token = await freshAccessToken();
+  } catch (error) {
+    if (error instanceof SupabaseSetupError) throw error;
+    throw new ApiError(401, error instanceof Error ? error.message : 'Phiên đăng nhập đã hết hạn.', 'AUTH_REQUIRED');
+  }
+  const makeRequest = (accessToken: string | null) => {
+    const requestHeaders = new Headers(headers);
+    if (accessToken) requestHeaders.set('Authorization', `Bearer ${accessToken}`);
+    return multipart
+      ? upload(`/api/v1${path}`, method, requestHeaders, body, signal)
+      : fetch(`/api/v1${path}`, {
+        method,
+        body: body ? JSON.stringify(body) : undefined,
+        headers: requestHeaders,
+        credentials: 'omit',
+        cache: 'no-store',
+        signal,
+      });
+  };
+  let response = await makeRequest(token);
+  if (response.status === 401 && token) {
+    const { data, error } = await getSupabaseClient().auth.refreshSession();
+    if (!error && data.session) response = await makeRequest(data.session.access_token);
+  }
 
   if (!response.ok) {
     const error = await response.json().catch(() => null) as { message?: unknown; code?: unknown; requestId?: unknown } | null;

@@ -12,10 +12,10 @@ import { PlantShareDialog } from './PlantShareDialog';
 import { PlantPhoto } from './PlantPhoto';
 import './garden.css';
 
-type SessionControls = { csrfToken: string; onExpired: () => void };
+type SessionControls = { onExpired: () => void };
 type ScanAction = { onScanPlant: (plant: Pick<Plant, 'id' | 'speciesCode'>) => void };
 
-export function Garden({ csrfToken, onExpired, onScanPlant, initialPlantId, seed, initialAdding = false, onBackToList }: SessionControls & ScanAction & {
+export function Garden({ onExpired, onScanPlant, initialPlantId, seed, initialAdding = false, onBackToList }: SessionControls & ScanAction & {
   seed?:Plant;
   initialPlantId?: string;
   initialAdding?: boolean;
@@ -52,7 +52,6 @@ export function Garden({ csrfToken, onExpired, onScanPlant, initialPlantId, seed
       <PlantDetail
         key={plant.id}
         plant={plant}
-        csrfToken={csrfToken}
         onExpired={onExpired}
         onBack={() => {
           setPlant(null);
@@ -83,7 +82,6 @@ export function Garden({ csrfToken, onExpired, onScanPlant, initialPlantId, seed
       <PlantList key={String(archived)} archived={archived} onSelect={value=>openPlantDetail(()=>setPlant(value))} onExpired={onExpired} />
       {formOpen && (
         <PlantForm
-          csrfToken={csrfToken}
           onExpired={onExpired}
           onDismiss={() => setFormOpen(false)}
           onSaved={(newPlant) => {
@@ -138,7 +136,7 @@ function PlantList({ archived, onSelect, onExpired }: {
   );
 }
 
-function PlantDetail({ plant, csrfToken, onExpired, onBack, onChanged, onScanPlant }: SessionControls & ScanAction & {
+function PlantDetail({ plant, onExpired, onBack, onChanged, onScanPlant }: SessionControls & ScanAction & {
   plant: Plant;
   onBack: () => void;
   onChanged: (plant: Plant) => void;
@@ -156,7 +154,6 @@ function PlantDetail({ plant, csrfToken, onExpired, onBack, onChanged, onScanPla
     try {
       onChanged(await request<Plant>(`/plants/${plant.id}`, {
         method: 'PATCH',
-        csrfToken,
         body: { archived: !isArchived },
       }));
     } catch (failure) {
@@ -196,11 +193,10 @@ function PlantDetail({ plant, csrfToken, onExpired, onBack, onChanged, onScanPla
         <ErrorNotice message={error} />
         {notice && <p className="notice" role="status">{notice}</p>}
       </div>
-      <PlantJournal plantId={plant.id} archived={isArchived} locked={archiving} csrfToken={csrfToken} onExpired={onExpired} onScan={() => onScanPlant(plant)} />
+      <PlantJournal plantId={plant.id} archived={isArchived} locked={archiving} onExpired={onExpired} onScan={() => onScanPlant(plant)} />
       {editing && (
         <PlantForm
           plant={plant}
-          csrfToken={csrfToken}
           onExpired={onExpired}
           onDismiss={() => setEditing(false)}
           onSaved={(updated) => {
@@ -209,7 +205,7 @@ function PlantDetail({ plant, csrfToken, onExpired, onBack, onChanged, onScanPla
           }}
         />
       )}
-      {sharing && <PlantShareDialog plantId={plant.id} suggestedTitle={plant.nickname} csrfToken={csrfToken} onExpired={onExpired} onDismiss={() => setSharing(false)} onSaved={(shared) => {
+      {sharing && <PlantShareDialog plantId={plant.id} suggestedTitle={plant.nickname} onExpired={onExpired} onDismiss={() => setSharing(false)} onSaved={(shared) => {
         setSharing(false);
         setNotice(shared ? 'Cây đã xuất hiện trong vườn cộng đồng.' : 'Đã ngừng chia sẻ cây này.');
       }} />}
@@ -217,7 +213,7 @@ function PlantDetail({ plant, csrfToken, onExpired, onBack, onChanged, onScanPla
   );
 }
 
-function PlantForm({ plant, csrfToken, onExpired, onDismiss, onSaved }: SessionControls & {
+function PlantForm({ plant, onExpired, onDismiss, onSaved }: SessionControls & {
   plant?: Plant;
   onDismiss: () => void;
   onSaved: (plant: Plant) => void;
@@ -258,7 +254,6 @@ function PlantForm({ plant, csrfToken, onExpired, onDismiss, onSaved }: SessionC
       const updated = await request<Plant>(plant ? `/plants/${plant.id}` : '/plants', {
         method: plant ? 'PATCH' : 'POST',
         body: plant ? values : { ...values, speciesCode: fieldText(data, 'speciesCode') },
-        csrfToken,
       });
       onSaved(updated);
     } catch (failure) {

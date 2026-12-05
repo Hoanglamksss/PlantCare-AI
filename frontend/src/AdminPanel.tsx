@@ -17,7 +17,7 @@ function useActionController(session: Session) {
     const controller = new AbortController();
     active.current = controller;
     return () => controller.abort();
-  }, [session.user.id, session.csrfToken]);
+  }, [session.user.id]);
   return active;
 }
 
@@ -56,7 +56,7 @@ function Accounts({ session, onExpired }: Controls) {
     if (!selected || busy || !signal || signal.aborted || selected.id === session.user.id) return;
     setBusy(true); setActionError('');
     try {
-      await request(`/admin/accounts/${selected.id}`, { method: 'PATCH', csrfToken: session.csrfToken, body: { disabled: !selected.disabled }, signal });
+      await request(`/admin/accounts/${selected.id}`, { method: 'PATCH', body: { disabled: !selected.disabled }, signal });
       if (signal.aborted) return;
       setNotice(selected.disabled ? 'Đã mở khóa tài khoản.' : 'Đã khóa tài khoản và thu hồi các phiên đăng nhập.');
       setSelected(null); reload();
@@ -79,7 +79,7 @@ function Accounts({ session, onExpired }: Controls) {
     </table>{!page.items.length && <p className="admin-empty">Không tìm thấy tài khoản phù hợp.</p>}</div>}
     {page?.nextCursor && <button className="button button-secondary load-more" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? 'Đang tải…' : 'Xem thêm'}</button>}
     {selected && <Dialog title={selected.disabled ? 'Mở khóa tài khoản' : 'Khóa tài khoản'} busy={busy} onDismiss={() => setSelected(null)}>
-      <p className="admin-confirm-copy">{maskEmail(selected.email)}{selected.disabled ? ' sẽ có thể đăng nhập trở lại.' : ' sẽ bị thu hồi các phiên đăng nhập và tạm ngừng truy cập.'}</p>
+      <p className="admin-confirm-copy">{maskEmail(selected.email)}{selected.disabled ? ' sẽ có thể đăng nhập trở lại.' : ' sẽ bị chặn truy cập và không thể đăng nhập.'}</p>
       <ErrorNotice message={actionError} />
       <div className="form-actions"><button className="button button-secondary" disabled={busy} onClick={() => setSelected(null)}>Hủy</button><button className="button button-primary" disabled={busy} onClick={() => void save()}>{busy ? 'Đang lưu…' : 'Xác nhận'}</button></div>
     </Dialog>}
@@ -99,7 +99,7 @@ function Posts({ session, onExpired }: Controls) {
     if (!selected || busy || !signal || signal.aborted) return;
     setBusy(true); setActionError('');
     try {
-      await request(`/admin/posts/${selected.id}`, { method: 'PATCH', csrfToken: session.csrfToken, body: { hidden: !selected.hidden }, signal });
+      await request(`/admin/posts/${selected.id}`, { method: 'PATCH', body: { hidden: !selected.hidden }, signal });
       if (signal.aborted) return;
       setNotice(selected.hidden ? 'Đã bỏ trạng thái ẩn của bài viết.' : 'Đã ẩn bài viết khỏi cộng đồng.');
       setSelected(null); reload();

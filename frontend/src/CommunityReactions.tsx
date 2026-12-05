@@ -10,7 +10,7 @@ const reactions = [
   { value: 'laugh', label: 'Vui', Icon: Laugh },
 ] as const;
 
-export function CommunityReactions({ post, csrfToken, onExpired, onChanged }: CommunityControls & {
+export function CommunityReactions({ post, onExpired, onChanged }: CommunityControls & {
   post: CommunityPost;
   onChanged: () => void;
 }) {
@@ -24,7 +24,7 @@ export function CommunityReactions({ post, csrfToken, onExpired, onChanged }: Co
     setError('');
     try {
       const data = await request<typeof result>(`/community/posts/${post.id}/reaction`, {
-        method: 'PUT', csrfToken, body: { reaction: result.myReaction === reaction ? null : reaction },
+        method: 'PUT', body: { reaction: result.myReaction === reaction ? null : reaction },
       });
       setResult(data);
       onChanged();

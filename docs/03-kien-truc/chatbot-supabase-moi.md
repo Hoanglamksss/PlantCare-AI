@@ -1,8 +1,10 @@
-# Chatbot mới dùng Supabase và backend ngoài
+# Chatbot dùng Supabase và backend ngoài
+
+> Cập nhật 06/12/2026: kiến trúc hai phiên đăng nhập trong bản lịch sử bên dưới đã được thay bằng một Supabase Auth dùng chung toàn app/chatbot. Không dùng các chỉ dẫn “Hai phiên đăng nhập”; PlantCare backend hiện xác minh cùng Bearer JWT. Xem [quyết định auth](../02-phat-trien/quyet-dinh.md) và [hợp đồng API](api.md).
 
 ## Phạm vi
 
-Frontend React/Vite gọi dịch vụ chatbot bên ngoài tại `VITE_CHAT_API_BASE_URL`. Backend PlantCare trong repository, các migration, đăng nhập hiện tại và lịch PostgreSQL không bị thay đổi. Chat AI vẫn nằm trong điều hướng chung; phần màn hình cũ gọi `/api/v1/chat` đã được thay bằng giao diện streaming mới.
+Frontend React/Vite gọi dịch vụ chatbot bên ngoài tại `VITE_CHAT_API_BASE_URL`. Chat AI vẫn nằm trong điều hướng chung; phần màn hình cũ gọi `/api/v1/chat` đã được thay bằng giao diện streaming mới. Backend PlantCare dùng cùng Supabase Auth cho mọi route có bảo vệ.
 
 ## Cấu hình frontend
 
@@ -17,11 +19,11 @@ npm run dev
 
 `VITE_CHAT_API_BASE_URL` là origin backend không có dấu `/` cuối. Backend ngoài phải cho phép CORS từ domain frontend đang chạy. Cấu hình CORS của dịch vụ ngoài không được thay đổi từ repository này.
 
-## Hai phiên đăng nhập
+## Một phiên đăng nhập
 
-PlantCare hiện dùng tài khoản backend, cookie HttpOnly và CSRF. API chatbot mới yêu cầu Supabase Auth Bearer token. Theo quyết định của người dùng ngày 05/12/2026, giữ nguyên đăng nhập PlantCare và chỉ yêu cầu đăng nhập Supabase riêng trong màn Chat AI. Token Supabase được lấy lại bằng `supabase.auth.getSession()` ngay trước mỗi request; nếu backend trả 401, client thử refresh một lần rồi yêu cầu đăng nhập lại.
+Frontend dùng chung một Supabase client cho toàn app. Đăng ký/đăng nhập/đăng xuất/khôi phục mật khẩu và trạng thái phiên do Supabase Auth quản lý. Mỗi request PlantCare lấy access token mới qua `supabase.auth.getSession()` ngay trước khi gửi; chatbot ngoài dùng cùng Supabase session. Backend PlantCare xác minh JWT bằng JWKS, issuer, audience và expiry.
 
-Client Supabase dùng storage key riêng theo ID tài khoản PlantCare đang đăng nhập để tránh dùng nhầm phiên Supabase khi chuyển tài khoản trên cùng trình duyệt. Đăng ký Supabase có thể yêu cầu xác nhận email tùy cấu hình dự án.
+Tính năng chính yêu cầu claim `email_verified` đã ký trong JWT; cấu hình Custom Access Token Hook nếu project chưa phát claim đó. Admin được xác định chỉ bởi `app_metadata.role`, không bởi user metadata.
 
 ## Dữ liệu và đồng bộ cây
 

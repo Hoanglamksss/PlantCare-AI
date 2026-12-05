@@ -6,9 +6,9 @@ const json = (schema: object) => ({ 'application/json': { schema } });
 const response = (description: string, schema: object) => ({ description, content: json(schema) });
 const error = (description: string) => response(description, { $ref: '#/components/schemas/Error' });
 const operation = (summary: string, operationId: string) => ({
-  summary, operationId, tags: ['Quản trị'], security: [{ sessionCookie: [] }],
+  summary, operationId, tags: ['Quản trị'], security: [{ bearerAuth: [] }],
 });
-const common = { '400': error('Dữ liệu không hợp lệ.'), '401': error('Cần đăng nhập.'), '403': error('Cần quyền Admin hoặc token CSRF hợp lệ.') };
+const common = { '400': error('Dữ liệu không hợp lệ.'), '401': error('Cần đăng nhập.'), '403': error('Cần quyền Admin hoặc Origin được cho phép.') };
 const account = object({ id: uuid, email: { ...text, format: 'email' }, displayName: { ...text, nullable: true },
   phone: { ...text, nullable: true }, role: { ...text, enum: ['user', 'admin'] }, disabled: boolean });
 const post = object({ id: uuid, plantId: uuid, title: text, note: text, author: text,
@@ -20,7 +20,7 @@ const query = (cursor: object) => [
   { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } },
 ];
 const parameter = (name: string) => ({ name, in: 'path', required: true, schema: uuid });
-const csrf = { $ref: '#/components/parameters/Csrf' };
+const origin = { $ref: '#/components/parameters/Origin' };
 
 export const adminPaths = {
   '/admin/accounts': {
@@ -32,7 +32,7 @@ export const adminPaths = {
   '/admin/accounts/{accountId}': {
     parameters: [parameter('accountId')],
     patch: {
-      ...operation('Khóa hoặc mở lại tài khoản', 'moderateAccount'), parameters: [csrf],
+      ...operation('Khóa hoặc mở lại tài khoản', 'moderateAccount'), parameters: [origin],
       requestBody: { required: true, content: json(object({ disabled: boolean })) },
       description: 'Khóa tài khoản thu hồi tất cả phiên trong cùng giao dịch. Bảo vệ tài khoản Admin đang thao tác và Admin hoạt động cuối cùng.',
       responses: { '200': response('Tài khoản đã cập nhật.', account), ...common,
@@ -49,7 +49,7 @@ export const adminPaths = {
   '/admin/posts/{postId}': {
     parameters: [parameter('postId')],
     patch: {
-      ...operation('Ẩn hoặc hiện lại bài đăng', 'moderatePost'), parameters: [csrf],
+      ...operation('Ẩn hoặc hiện lại bài đăng', 'moderatePost'), parameters: [origin],
       requestBody: { required: true, content: json(object({ hidden: boolean })) },
       responses: { '200': response('Trạng thái kiểm duyệt đã cập nhật.', post), ...common, '404': error('Không tìm thấy bài đăng.') },
     },

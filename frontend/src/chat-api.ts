@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { freshAccessToken } from './supabase';
 
 export type ChatSource = { n: number; title: string; url: string | null };
 export type ChatImage = { mimeType: 'image/jpeg'; data: string };
@@ -46,12 +47,12 @@ function apiBaseUrl() {
   }
 }
 
-async function accessToken(client: SupabaseClient) {
-  const { data, error } = await client.auth.getSession();
-  if (error || !data.session?.access_token) {
+async function accessToken() {
+  const token = await freshAccessToken();
+  if (!token) {
     throw new ChatApiError('Phiên Supabase đã hết hạn. Hãy đăng nhập lại để tiếp tục.', 'auth', 401);
   }
-  return data.session.access_token;
+  return token;
 }
 
 async function fetchAuthorized(
@@ -75,7 +76,7 @@ async function fetchAuthorized(
     signal,
   });
 
-  let response = await makeRequest(await accessToken(client));
+  let response = await makeRequest(await accessToken());
   if (response.status === 401) {
     const refreshed = await client.auth.refreshSession();
     if (refreshed.error || !refreshed.data.session?.access_token) {

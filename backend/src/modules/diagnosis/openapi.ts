@@ -3,8 +3,8 @@ import { screeningSpecies } from './guidance.js';
 const uuid = { type: 'string', format: 'uuid' };
 const species = { type: 'string', enum: screeningSpecies };
 const state = { type: 'string', enum: ['queued', 'processing', 'completed', 'failed'] };
-const session = [{ sessionCookie: [] }];
-const csrf = { $ref: '#/components/parameters/Csrf' };
+const session = [{ bearerAuth: [] }];
+const origin = { $ref: '#/components/parameters/Origin' };
 const diagnosisId = { in: 'path', name: 'diagnosisId', required: true, schema: uuid };
 const acceptedSchema = {
   type: 'object', required: ['id', 'status'], properties: { id: uuid, status: state },
@@ -60,7 +60,7 @@ const protectedErrors = {
   '401': error('Cần đăng nhập.'),
   '404': error('Không tìm thấy tài nguyên của tài khoản.'),
 };
-const writeErrors = { ...protectedErrors, '403': error('Origin hoặc CSRF token không hợp lệ.') };
+const writeErrors = { ...protectedErrors, '403': error('Origin không hợp lệ.') };
 const queueErrors = { ...writeErrors, '429': error('Vượt giới hạn cá nhân.'), '503': error('Dịch vụ đang bận hoặc gián đoạn.') };
 const tag = ['Sàng lọc ảnh'];
 
@@ -85,7 +85,7 @@ export const diagnosisPaths = {
       operationId: 'createDiagnosis', tags: tag, summary: 'Gửi ảnh lá để sàng lọc', security: session,
       description: 'Sàng lọc dấu hiệu thấy được trên lá cà chua, dưa leo, ớt, húng quế và bạc hà. Kết quả gợi ý nguyên nhân cần đối chiếu.',
       parameters: [
-        csrf,
+        origin,
         {
           in: 'header', name: 'Idempotency-Key', required: true,
           schema: { type: 'string', minLength: 8, maxLength: 128, pattern: '^[a-zA-Z0-9._-]+$' },
@@ -126,7 +126,7 @@ export const diagnosisPaths = {
     },
     delete: {
       operationId: 'deleteDiagnosis', tags: tag, summary: 'Xóa lần sàng lọc của mình', security: session,
-      parameters: [csrf],
+      parameters: [origin],
       responses: { '204': { description: 'Kết quả đã xóa và ảnh được đưa vào hàng đợi dọn dẹp.' }, ...writeErrors },
     },
   },
@@ -145,7 +145,7 @@ export const diagnosisPaths = {
     parameters: [diagnosisId],
     post: {
       operationId: 'retryDiagnosis', tags: tag, summary: 'Thử lại phân tích khi có lỗi tạm thời', security: session,
-      parameters: [csrf],
+      parameters: [origin],
       responses: { '202': submission('Đã đưa ảnh trở lại hàng đợi.'), ...queueErrors, '409': error('Chưa thể thử lại lần sàng lọc này.') },
     },
   },

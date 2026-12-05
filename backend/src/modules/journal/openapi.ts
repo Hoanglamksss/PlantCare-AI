@@ -1,7 +1,7 @@
-const session = [{ sessionCookie: [] }];
+const session = [{ bearerAuth: [] }];
 const parameters = {
   plant: { $ref: '#/components/parameters/PlantId' },
-  csrf: { $ref: '#/components/parameters/Csrf' },
+  origin: { $ref: '#/components/parameters/Origin' },
   log: { name: 'logId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
   photo: { name: 'photoId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
 };
@@ -14,7 +14,7 @@ const json = (schema: object) => ({ 'application/json': { schema } });
 const errors = {
   '400': { description: 'Dữ liệu ghi chú hoặc ngày giờ không hợp lệ.', content: json({ $ref: '#/components/schemas/Error' }) },
   '401': { description: 'Cần đăng nhập.', content: json({ $ref: '#/components/schemas/Error' }) },
-  '403': { description: 'Origin hoặc token CSRF không hợp lệ.', content: json({ $ref: '#/components/schemas/Error' }) },
+  '403': { description: 'Origin không hợp lệ.', content: json({ $ref: '#/components/schemas/Error' }) },
   '404': { description: 'Không tìm thấy tài nguyên của tài khoản.', content: json({ $ref: '#/components/schemas/Error' }) },
   '413': { description: 'Ảnh vượt giới hạn dung lượng hoặc số điểm ảnh.', content: json({ $ref: '#/components/schemas/Error' }) },
   '415': { description: 'Cần gửi dữ liệu dưới dạng JSON hoặc multipart/form-data.', content: json({ $ref: '#/components/schemas/Error' }) },
@@ -41,7 +41,7 @@ export const journalOpenapiPaths = {
       summary: 'Thêm ghi chú có ngày giờ cho cây',
       description: 'Ghi chú riêng tư có thể thêm cho cả cây đang theo dõi và cây đã lưu trữ. Ngày giờ và ít nhất một nội dung văn bản hoặc ảnh là bắt buộc.',
       security: session,
-      parameters: [parameters.csrf],
+      parameters: [parameters.origin],
       requestBody: {
         required: true,
         content: {
@@ -73,7 +73,7 @@ export const journalOpenapiPaths = {
       tags: ['Nhật ký'],
       summary: 'Đổi thời điểm của ghi chú',
       security: session,
-      parameters: [parameters.csrf],
+      parameters: [parameters.origin],
       requestBody: { required: true, content: json(input(['happenedAt'], { happenedAt: dateTime })) },
       responses: {
         '200': { description: 'Thời điểm đã cập nhật.', content: noteOutput },

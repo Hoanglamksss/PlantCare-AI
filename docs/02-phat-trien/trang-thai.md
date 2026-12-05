@@ -1,19 +1,21 @@
 # Trạng thái bàn giao
 
-**06/12/2026 · Đã sửa vòng lặp điều hướng tài khoản chưa xác thực: Home mở ở chế độ chỉ xem, các tính năng cần xác thực vẫn đưa về Hồ sơ. Frontend build và kiểm tra điều hướng với API mock đạt; backend deploy trả 404 vẫn cần đối chiếu.** Đọc trang này trước; chỉ mở tài liệu thuộc phần đang làm. [Lịch sử các phiên](lich-su-phien.md) · [Quyết định](quyet-dinh.md) · [Mục lục](../../README.md)
+**06/12/2026 · Đã triển khai hợp nhất đăng nhập PlantCare và chatbot bằng Supabase Auth trên nhánh `feature/supabase-single-auth`.** Frontend build, backend typecheck/build, care unit tests, script syntax, Compose config và kiểm tra OpenAPI đạt. JWT/JIT/Admin đã được chuyển; dữ liệu cũ được giữ. Chưa áp dụng migration hay thử Supabase thật; chưa commit/push hoặc deploy. Đọc trang này trước; chỉ mở tài liệu thuộc phần đang làm. [Lịch sử các phiên](lich-su-phien.md) · [Quyết định](quyet-dinh.md) · [Mục lục](../../README.md)
 
 ## Đã có trong mã nguồn
 
-- React/Vite, Express/TypeScript Modular Monolith, PostgreSQL, Python và MinIO/S3/R2; cookie phiên, Origin/CSRF và quyền User/Admin. Sàng lọc Python hiện dựa trên vùng vàng/đốm sẫm, chưa phải mô hình phân loại từng bệnh.
+- React/Vite, Express/TypeScript Modular Monolith, PostgreSQL, Python và MinIO/S3/R2; Supabase Auth Bearer JWT, kiểm tra JWKS/issuer/audience/expiry, Origin và quyền User/Admin. Sàng lọc Python hiện dựa trên vùng vàng/đốm sẫm, chưa phải mô hình phân loại từng bệnh.
 - Cây riêng, nhật ký tối đa bốn ảnh, lịch sử kiểm tra và quyền chia sẻ lịch sử chủ động. Cộng đồng mới có nhiều bài trên một cây, ngày/ghi chú/ảnh, sửa/xóa, ba cảm xúc, bình luận ảnh, trả lời phân cấp và thích bình luận. Bài mới mặc định không chia sẻ lịch sử. [API cộng đồng](../03-kien-truc/cong-dong.md)
-- Trang Admin tìm tài khoản/bài đăng, khóa hoặc mở tài khoản và ẩn/hiện bài đăng; kiểm tra quyền ở API, thu hồi phiên khi khóa và ghi audit. Không thể khóa chính Admin đang dùng hoặc Admin hoạt động cuối cùng.
-- Hồ sơ mở đúng qua `#profile` và liên kết `#settings` cũ; thay đổi/xóa ảnh đại diện đồng bộ lại trên giao diện. Chỉ bỏ avatar trùng cạnh lời chào Trang chủ, vẫn giữ ảnh ở header và Hồ sơ. Đổi email/mật khẩu yêu cầu mật khẩu hiện tại và thu hồi phiên.
-- Đăng ký và khôi phục mật khẩu dùng OTP email; tài khoản chưa xác thực chỉ mở Hồ sơ để hoàn tất xác minh. Hạn mức gửi được lưu trong PostgreSQL. [API và quy tắc OTP](../03-kien-truc/api.md)
+- Trang Admin tìm tài khoản/bài đăng, khóa hoặc mở tài khoản và ẩn/hiện bài đăng; backend chỉ cấp quyền theo `app_metadata.role` trong JWT đã xác minh. Thao tác khóa/mở yêu cầu cấu hình `SUPABASE_SECRET_KEY`, đồng bộ trạng thái Supabase/PostgreSQL và ghi audit. Không thể khóa chính Admin đang dùng hoặc Admin hoạt động cuối cùng.
+- Hồ sơ mở đúng qua `#profile` và liên kết `#settings` cũ; thay đổi/xóa ảnh đại diện đồng bộ lại trên giao diện. Chỉ bỏ avatar trùng cạnh lời chào Trang chủ, vẫn giữ ảnh ở header và Hồ sơ. Thay email/mật khẩu do Supabase Auth quản lý.
+- Đăng ký, xác minh email, đăng nhập, đăng xuất và khôi phục mật khẩu dùng Supabase Auth dùng chung cho app/chatbot. Backend tạo/liên kết tài khoản PostgreSQL theo JWT đã xác minh; tính năng chính yêu cầu claim `email_verified`. [API và cấu hình Supabase Auth](../03-kien-truc/api.md)
 - Lịch chăm sóc lưu ở PostgreSQL, mở rộng occurrence theo ngày, hỗ trợ hoàn tất/bỏ qua, ghi chú, nhắc trước, gợi ý thời tiết và kênh email/Web Push khi được cấu hình. Worker tạo thông báo trong app theo giờ Việt Nam UTC+7; nhập lịch cũ dùng `clientId` chống trùng. [API](../03-kien-truc/api.md)
-- Giao diện có token sáng/tối, điều hướng 5 mục, sidebar desktop, trạng thái loading/rỗng/lỗi/offline, OTP, Hồ sơ, Thông báo và cập nhật Home/Quét/Chat/Cộng đồng.
-- Chuỗi migration hiện có `0001`–`0017`, gồm OTP, inbox, lịch theo lần và hàng đợi chuyển phát. Có migration rollback cho `0014`–`0017`; chưa kiểm tra nâng cấp/rollback trên Compose ở phiên này. [Dữ liệu và ràng buộc](../04-du-lieu/README.md)
+- Giao diện có token sáng/tối, điều hướng 5 mục, sidebar desktop, trạng thái loading/rỗng/lỗi/offline, Supabase Auth, Hồ sơ, Thông báo và cập nhật Home/Quét/Chat/Cộng đồng.
+- Chuỗi migration trong mã là `0001`–`0018`. `0018` chỉ thêm mapping Supabase và cho phép password hash cũ NULL; các bảng OTP/phiên và dữ liệu hiện có được giữ. Không có rollback SQL cho `0018` vì sẽ xóa mapping/tài khoản mới. Chưa chạy migration trên môi trường nào. [Dữ liệu và ràng buộc](../04-du-lieu/README.md)
 
 ## Bằng chứng
+
+- 06/12: chuyển frontend/backend sang một Supabase Auth, Bearer JWT, JIT provisioning, Admin claim `app_metadata.role`, cập nhật OpenAPI, hướng dẫn deploy và smoke scripts. `frontend npm run build`, `backend npm run typecheck/build`, `node --test scripts/test-care-logic.mjs` (5/5), `node --check` smoke/domain scripts và `docker compose config --quiet` đạt. Kiểm tra OpenAPI sau chuyển Origin header và xác minh không còn cấu hình `COOKIE_SECURE` cũ; dùng `HTTPS_ONLY` cho chính sách HTTPS. Smoke/API auth thật chưa chạy vì chưa có Supabase staging URL, tài khoản test/token; migration `0018` chưa áp dụng. Không dùng production và không xóa dữ liệu.
 
 - 06/12: sửa điều kiện `visiblePage` để tài khoản chưa xác thực thoát Hồ sơ về Home; ẩn dashboard gọi API cây/lịch khi chưa xác thực. Lỗi 404 của `/profile` và `/profile/stats` giờ nêu rõ endpoint/backend cần triển khai. `npm run build` đạt; kiểm tra trình duyệt với phiên chưa xác thực và API hồ sơ mock 404 xác nhận Home mở được, banner xác thực hiện, dashboard riêng tư không gọi. Chưa xác minh request ID `76618bc9-31eb-4153-be58-a362a1ba0457` trên server deploy.
 
@@ -38,11 +40,11 @@
 
 ## Bước tiếp theo
 
-1. Deploy frontend mới và thử tài khoản chưa xác thực thật: Home mở được, còn Vườn/Lịch/Quét/Chat/Cộng đồng chuyển đến Hồ sơ. Kiểm tra API 404 trên server bằng path + request ID trong log để xác định backend có cần deploy không.
-2. Điền URL Render và Supabase URL/publishable key thật vào `frontend/.env.local`; xác nhận RLS cho phép mirror plant theo UUID và CORS backend cho domain frontend. Chạy checklist trong [hướng dẫn chatbot mới](../03-kien-truc/chatbot-supabase-moi.md) với tài khoản thử nghiệm. Không đưa secret/service_role vào frontend.
-3. Compose local đã chạy migration `0001`–`0017` và smoke script. Cần thử gửi/nhận OTP với hộp thư được cho phép; kiểm tra email/Web Push khi provider và thiết bị đích sẵn sàng.
-4. Nghiệm thu giao diện đăng nhập và các tab ở 360, 768, 1280 px; kiểm tra bàn phím, camera, reduced motion, mạng chậm/mất kết nối trên trình duyệt và điện thoại thật.
-5. Điền domain, VPS, R2 và Origin CA theo runbook; triển khai staging rồi nghiệm thu HTTPS, sao lưu/khôi phục và đo tải trước production. Chất lượng AI vẫn cần bộ ảnh gán nhãn và đánh giá độc lập.
+1. Hoàn tất build/typecheck và kiểm tra OpenAPI/smoke script đã chuyển sang Bearer.
+2. Tạo/configure Custom Access Token Hook để ký claim `email_verified`; cấp `app_metadata.role=admin` bằng Supabase Admin API trên máy vận hành.
+3. Đặt biến Supabase trên Vercel/Render, cấu hình origin `www` và apex, áp dụng migration `0018` trên staging backup rồi kiểm tra JIT, đăng nhập, refresh token, API 401/403/200, chatbot và Admin.
+4. Chạy smoke scripts chỉ với tài khoản test riêng và access tokens mới; không chạy trên production. Không xóa các bảng OTP/sessions legacy hoặc bất kỳ dữ liệu nào.
+5. Triển khai backend và frontend cùng cửa sổ thay đổi ngắn; người dùng đăng nhập lại. Chưa commit/push/deploy trong phiên này.
 
 - 22/11: đã đối chiếu luồng chat và ảnh trong mã, soạn [đề xuất nâng cấp chờ duyệt](../03-kien-truc/de-xuat-nang-cap-ai.md). Cần tái hiện lỗi ảnh trên Vercel; chưa đổi mã, API hay schema.
 - 22/11: bổ sung luồng gửi ảnh, sàng lọc và hỏi tiếp ngay trong chatbot vào đề xuất chờ duyệt. Chưa triển khai.

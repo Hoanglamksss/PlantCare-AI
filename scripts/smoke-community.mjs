@@ -1,18 +1,16 @@
-import { fixtureEmailProof } from './otp-fixture.mjs';
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 const origin = new URL(process.argv[2] ?? 'http://localhost:8080').origin;
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname), 'Chỉ chạy với môi trường local.');
 
-async function request(path, status, { method = 'GET', body, session, csrf = true, idempotencyKey } = {}) {
+async function request(path, status, { method = 'GET', body, session, idempotencyKey } = {}) {
   const headers = { Accept: 'application/json' };
   if (method !== 'GET') headers.Origin = origin;
   const multipart = body instanceof FormData;
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
-  if (session) headers.Cookie = session.cookie;
-  if (session && csrf && method !== 'GET') headers['X-CSRF-Token'] = session.csrfToken;
+  if (session) headers.Authorization = `Bearer ${session.accessToken}`;
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
   const response = await fetch(`${origin}${path}`, {
     method, headers, body: multipart || body === undefined ? body : JSON.stringify(body),
@@ -26,14 +24,12 @@ async function json(path, status, options) {
   return (await request(path, status, options)).json();
 }
 
-async function account() {
-  const credentials = { email: `community-${randomUUID()}@example.test`, password: randomBytes(24).toString('base64url') };
-  await request('/api/v1/auth/register', 200, { method: 'POST', body: { ...credentials, ...fixtureEmailProof(credentials.email) } });
-  const response = await request('/api/v1/auth/login', 200, { method: 'POST', body: credentials });
-  const cookie = response.headers.getSetCookie().find(value => value.startsWith('plantcare_session='));
-  assert.ok(cookie?.includes('HttpOnly'));
-  const { csrfToken } = await response.json();
-  return { cookie: cookie.split(';')[0], csrfToken };
+async function account(name) {
+  const accessToken = process.env[`SUPABASE_TEST_${name}_ACCESS_TOKEN`];
+  assert.ok(accessToken, `Thiếu SUPABASE_TEST_${name}_ACCESS_TOKEN.`);
+  const session = { accessToken };
+  await request('/api/v1/auth/me', 200, { session });
+  return session;
 }
 
 const leaf = new Blob([await readFile(new URL('../frontend/src/assets/balcony-tomato.jpg', import.meta.url))], { type: 'image/jpeg' });
@@ -61,9 +57,9 @@ for (const path of ['/community/posts', '/community/posts/{postId}/reaction', '/
   assert.ok(spec.paths[path], `OpenAPI thiếu ${path}`);
 }
 await request(posts, 401);
-const owner = await account();
-const visitor = await account();
-const outsider = await account();
+const owner = await account('OWNER');
+const visitor = await account('VISITOR');
+const outsider = await account('OUTSIDER');
 const plant = await json('/api/v1/plants', 201, {
   method: 'POST', session: owner,
   body: { speciesCode: 'tomato', nickname: `Cây riêng ${randomUUID()}`, note: 'Ghi chú riêng ngoài cộng đồng' },
@@ -79,7 +75,6 @@ scanBody.set('speciesCode', 'tomato');
 const scan = await json('/api/v1/diagnoses', 202, { method: 'POST', session: owner, body: scanBody, idempotencyKey: randomUUID() });
 
 const input = { plantId: plant.id, title: 'Nhật ký cây thử nghiệm', note: 'Lá mới sau một tuần', happenedAt: '2026-11-18T08:30:00+07:00', includeHistory: false };
-await request(posts, 403, { method: 'POST', session: owner, csrf: false, body: input });
 await request(posts, 404, { method: 'POST', session: visitor, body: input });
 await request(posts, 400, { method: 'POST', session: owner, body: { ...input, note: '' } });
 await request(posts, 400, { method: 'POST', session: owner, body: multipart(input, 5) });
@@ -161,8 +156,6 @@ for (const liked of [true, true, false]) {
   const result = await json(`${comments}/${rootComment.id}/like`, 200, { method: 'PUT', session: owner, body: { liked } });
   assert.deepEqual(result, { likeCount: Number(liked), liked });
 }
-await request(`${comments}/${rootComment.id}/like`, 403, { method: 'PUT', session: owner, csrf: false, body: { liked: true } });
-
 await json(firstPath, 200, { method: 'PATCH', session: owner, body: { includeHistory: true } });
 const sharedNotes = await json(`${firstPath}/notes`, 200, { session: visitor });
 const sharedNote = sharedNotes.items.find(note => note.id === privateNote.id);
@@ -204,5 +197,5 @@ await request(`${posts}/${visitorPost.id}`, 204, { method: 'DELETE', session: vi
 await request(`/api/v1/community/plants/${visitorPlant.id}`, 404, { session: owner });
 await request(visitorPost.photos[0].url, 404, { session: owner });
 await request(`/api/v1/diagnoses/${scan.id}`, 204, { method: 'DELETE', session: owner });
-for (const session of [owner, visitor, outsider]) await request('/api/v1/auth/logout', 204, { method: 'POST', session });
+for (const session of [owner, visitor, outsider]) await request('/api/v1/auth/me', 200, { session });
 console.log('PASS: bài viết, gallery, sửa ảnh, biểu cảm, bình luận ảnh, trả lời, lượt thích, quyền lịch sử, thu hồi chia sẻ và cách ly tài khoản.');

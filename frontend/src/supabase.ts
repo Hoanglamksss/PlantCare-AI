@@ -2,19 +2,13 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export class SupabaseSetupError extends Error {}
 
-type CachedClient = {
-  url: string;
-  publishableKey: string;
-  client: SupabaseClient;
-};
+let cached: { url: string; publishableKey: string; client: SupabaseClient } | undefined;
 
-const clients = new Map<string, CachedClient>();
-
-export function getSupabaseClient(plantCareAccountId: string): SupabaseClient {
+export function getSupabaseClient(): SupabaseClient {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim();
   const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
   if (!url || !publishableKey) {
-    throw new SupabaseSetupError('Chưa cấu hình URL và publishable key của Supabase cho chatbot.');
+    throw new SupabaseSetupError('Chưa cấu hình URL và publishable key của Supabase.');
   }
 
   let parsedUrl: URL;
@@ -27,22 +21,35 @@ export function getSupabaseClient(plantCareAccountId: string): SupabaseClient {
   if (parsedUrl.protocol !== 'https:' && !(parsedUrl.protocol === 'http:' && localHttp)) {
     throw new SupabaseSetupError('Supabase cần dùng HTTPS.');
   }
-
-  const cached = clients.get(plantCareAccountId);
-  if (cached?.url === url && cached.publishableKey === publishableKey) return cached.client;
-
-  try {
-    const client = createClient(url, publishableKey, {
-      auth: {
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-        persistSession: true,
-        storageKey: `plantcare-chat-auth-${plantCareAccountId}`,
-      },
-    });
-    clients.set(plantCareAccountId, { url, publishableKey, client });
-    return client;
-  } catch {
-    throw new SupabaseSetupError('Không thể khởi tạo kết nối Supabase. Hãy kiểm tra cấu hình frontend.');
+  if (parsedUrl.pathname !== '/' || parsedUrl.search || parsedUrl.hash || parsedUrl.username || parsedUrl.password) {
+    throw new SupabaseSetupError('URL Supabase phải là địa chỉ gốc của dự án.');
   }
+  if (cached?.url === parsedUrl.origin && cached.publishableKey === publishableKey) return cached.client;
+
+  const client = createClient(parsedUrl.origin, publishableKey, {
+    auth: {
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      persistSession: true,
+      storageKey: 'plantcare-auth',
+    },
+  });
+  cached = { url: parsedUrl.origin, publishableKey, client };
+  return client;
+}
+
+export async function freshAccessToken(): Promise<string | null> {
+  const client = getSupabaseClient();
+  const { data, error } = await client.auth.getSession();
+  if (error) throw new Error('Không thể kiểm tra phiên đăng nhập Supabase.');
+  if (!data.session) return null;
+
+  if ((data.session.expires_at ?? 0) <= Math.floor(Date.now() / 1000) + 30) {
+    const refreshed = await client.auth.refreshSession();
+    if (refreshed.error || !refreshed.data.session) {
+      throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+    }
+    return refreshed.data.session.access_token;
+  }
+  return data.session.access_token;
 }

@@ -1,4 +1,6 @@
-# Chat nhiều lượt, ảnh trong chat và xác minh email
+# [Lưu trữ] Chat nhiều lượt, ảnh trong chat và xác minh email OTP cũ
+
+> Luồng xác minh/đăng nhập OTP PlantCare trong tài liệu này đã được thay bằng Supabase Auth. Không dùng các biến `OTP_EMAIL_*` bên dưới cho bản hiện tại. Xem [API và Supabase Auth](api.md) và [hướng dẫn triển khai domain](../../deploy/plantcare-io-vn.md).
 
 Bản demo đang dùng: [PlantCare AI](https://www.plantcare.io.vn/). Cấu hình trong frontend/vercel.json chuyển /api đến backend Render. Nội dung dưới đây mô tả phần nâng cấp trong mã nguồn; kiểm tra bản online sau khi phát hành.
 

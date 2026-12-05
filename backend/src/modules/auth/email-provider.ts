@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { HttpError } from '../../errors.js';
 
-type VerificationEmail = { id: string; to: string; subject: string; text: string };
-type SendEmail = (message: VerificationEmail) => Promise<void>;
+type OutgoingEmail = { id: string; to: string; subject: string; text: string };
+type SendEmail = (message: OutgoingEmail) => Promise<void>;
 type DeliveryStage = 'gmail_oauth' | 'gmail_send' | 'resend_send';
 
 const mailbox = z.email().max(254);
@@ -16,7 +16,7 @@ const oauthErrorResponse = z.object({
 
 class DeliveryFailure extends Error {
   constructor(readonly stage: DeliveryStage, readonly reason: string, readonly status?: number) {
-    super('Verification email delivery failed');
+    super('Email delivery failed');
   }
 }
 
@@ -30,26 +30,26 @@ async function providerRequest(stage: DeliveryStage, url: string, options: Reque
 }
 
 function providerName(env: NodeJS.ProcessEnv) {
-  const value = env.OTP_EMAIL_PROVIDER?.trim().toLowerCase() || 'resend';
+  const value = env.EMAIL_PROVIDER?.trim().toLowerCase() || 'resend';
   return value === 'gmail' || value === 'resend' ? value : 'invalid';
 }
 
-export function verificationEmailUnavailable(requestId: string, failure?: unknown) {
+export function emailDeliveryUnavailable(requestId: string, failure?: unknown) {
   const provider = providerName(process.env);
   const details = failure instanceof DeliveryFailure
     ? `stage=${failure.stage} reason=${failure.reason}${failure.status ? ` status=${failure.status}` : ''}`
     : `reason=${failure === undefined ? 'configuration' : 'unexpected'}`;
-  console.warn(`[otp-mail] provider=${provider} ${details} request_id=${requestId}`);
-  return new HttpError(503, 'EMAIL_DELIVERY_UNAVAILABLE', 'Chưa thể gửi mã xác minh. Vui lòng thử lại sau.');
+  console.warn(`[mail] provider=${provider} ${details} request_id=${requestId}`);
+  return new HttpError(503, 'EMAIL_DELIVERY_UNAVAILABLE', 'Chưa thể gửi email nhắc lịch. Vui lòng thử lại sau.');
 }
 
-export function logVerificationEmailAccepted(requestId: string) {
-  console.info(`[otp-mail] provider=${providerName(process.env)} stage=accepted request_id=${requestId}`);
+export function logEmailAccepted(requestId: string) {
+  console.info(`[mail] provider=${providerName(process.env)} stage=accepted request_id=${requestId}`);
 }
 
 function mailHtml(text: string) {
   const escaped = text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-  return `<html lang="vi"><body style="background:#F7F5EC;padding:24px;font:16px Arial;color:#12261C"><main style="max-width:460px;margin:auto;background:white;padding:28px;border-radius:22px"><strong style="color:#1F6B4A">🌿 PlantCare</strong><p>${escaped.replace(/\b(\d{6})\b/g,'<b style="letter-spacing:4px;font-size:24px">$1</b>')}</p></main></body></html>`;
+  return `<html lang="vi"><body style="background:#F7F5EC;padding:24px;font:16px Arial;color:#12261C"><main style="max-width:460px;margin:auto;background:white;padding:28px;border-radius:22px"><strong style="color:#1F6B4A">🌿 PlantCare</strong><p>${escaped}</p></main></body></html>`;
 }
 
 function gmailSender(env: NodeJS.ProcessEnv): SendEmail | undefined {
@@ -118,13 +118,13 @@ function gmailSender(env: NodeJS.ProcessEnv): SendEmail | undefined {
   };
 }
 
-export function configuredVerificationEmail(env: NodeJS.ProcessEnv = process.env): SendEmail | undefined {
+export function configuredEmail(env: NodeJS.ProcessEnv = process.env): SendEmail | undefined {
   const provider = providerName(env);
   if (provider === 'gmail') return gmailSender(env);
   if (provider !== 'resend') return undefined;
 
   const key = env.RESEND_API_KEY?.trim();
-  const from = env.OTP_EMAIL_FROM?.trim();
+  const from = env.EMAIL_FROM?.trim();
   if (!key || !from) return undefined;
 
   return async ({ id, to, subject, text }) => {

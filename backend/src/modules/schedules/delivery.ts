@@ -3,7 +3,7 @@ import { Router, type RequestHandler } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { HttpError } from '../../errors.js';
-import { configuredVerificationEmail } from '../auth/verification-email-provider.js';
+import { configuredEmail } from '../auth/email-provider.js';
 function pushConfig() {
   const secret = process.env.WEB_PUSH_PRIVATE_KEY,
     subject = process.env.WEB_PUSH_SUBJECT;
@@ -38,7 +38,7 @@ function pushEndpoint(value: string) {
 export function deliveryRouter(pool: Pool, session: RequestHandler, csrf: RequestHandler) {
   const router = Router(),
     push = pushConfig(),
-    emailAvailable = !!configuredVerificationEmail();
+    emailAvailable = !!configuredEmail();
   router.get('/reminders/preferences', session, async (req, res) => {
     const {
       rows: [pref]
@@ -123,7 +123,7 @@ export async function deliverReminder(pool: Pool) {
       await response.body?.cancel();
       if ([404, 410].includes(response.status)) await pool.query('DELETE FROM push_devices WHERE id=$1', [job.device_id]);else if (!response.ok) throw new Error('push_failed');
     } else if (job.allowed && !job.device_id && job.email_enabled) {
-      const send = configuredVerificationEmail();
+      const send = configuredEmail();
       if (!send) throw new Error('email_unconfigured');
       await send({
         to: job.email,

@@ -32,7 +32,7 @@ flowchart TD
   F --> H
 ```
 
-1. Nút **+** trong ô chat cho phép chọn ảnh, loại cây hoặc cây trong Vườn cây. React xác nhận tên cây ngay sau khi chọn. Khi chỉ đính kèm cây rồi bấm Gửi, backend mở hồ sơ được phép truy cập và tóm tắt hoạt động gần nhất. POST /api/v1/chat nhận question, requestId và các trường tùy chọn plantId, speciesCode, diagnosisId hoặc contextDiagnosisId. Cookie và X-CSRF-Token bảo vệ thao tác ghi.
+1. Nút **+** trong ô chat cho phép chọn ảnh, loại cây hoặc cây trong Vườn cây. React xác nhận tên cây ngay sau khi chọn. Khi chỉ đính kèm cây rồi bấm Gửi, backend mở hồ sơ được phép truy cập và tóm tắt hoạt động gần nhất. POST /api/v1/chat nhận question, requestId và các trường tùy chọn plantId, speciesCode, diagnosisId hoặc contextDiagnosisId. Supabase Bearer access token xác thực request và Origin được kiểm tra cho thao tác ghi.
 2. Express lấy accountId từ phiên. Mọi truy vấn cây, nhật ký và ảnh đều lọc theo quyền sở hữu. Cây đã lưu trữ hoặc thuộc tài khoản khác bị từ chối. Nếu người dùng vừa chọn cây vừa đính kèm ảnh, ảnh phải thuộc chính cây đó.
 3. Backend chuẩn hóa câu, đọc tối đa sáu lượt gần nhất và lọc theo cây đang đính kèm. Khi người dùng đổi loài, ngữ cảnh cũ dừng ở ranh giới đó. Lượt hỏi tiếp có thể dùng tối đa hai mô tả gần nhất của cùng chủ đề cho hướng dẫn dự phòng. Lịch sử tưới dùng SQL và giờ Việt Nam. Kế hoạch theo ngày của ảnh dùng kết quả đã có.
 4. Với câu hỏi cần diễn giải, backend lấy các hướng dẫn liên quan. Nếu cấu hình mô hình, backend gửi câu hỏi, lịch sử đã lọc, hướng dẫn và dữ liệu cần thiết của cây hoặc kết quả ảnh. Dữ liệu hồ sơ riêng như biệt danh, ghi chú tự do và email không được nạp tự động. Nội dung người dùng tự gõ có thể được gửi để trả lời. Ảnh gốc được xử lý trong dịch vụ ảnh.
@@ -66,7 +66,7 @@ sequenceDiagram
 
 | Thành phần | Dữ liệu và quan hệ |
 | --- | --- |
-| accounts, sessions | Tài khoản, quyền User/Admin, mật khẩu Argon2id, phiên và dấu thời gian xác minh email. |
+| accounts, sessions | Hồ sơ PostgreSQL, role projection, Supabase UUID mapping và dấu thời gian xác minh. Bảng hash mật khẩu/phiên cũ được giữ lại nhưng không còn xác thực request. |
 | account_email_challenges | OTP đăng ký hoặc đổi email. Mỗi bản ghi ràng buộc mục đích, email nhận và tài khoản đối với đổi email. Lưu HMAC, hạn dùng, hạn gửi lại và số lần thử. |
 | plant_species, user_plants, care_logs | Danh mục loài, hồ sơ cây theo chủ tài khoản và lịch sử chăm sóc. |
 | chat_turns | Mỗi lượt theo tài khoản, requestId, dấu vân tay yêu cầu, câu hỏi và câu trả lời JSON, plant_id và diagnosis_id tùy chọn. |
@@ -77,8 +77,8 @@ Migration 0012 bổ sung lịch sử chat và xác minh email đã đăng nhập
 
 ## Xác thực email
 
-- Đăng ký gọi POST /api/v1/auth/register/send với email. Sau khi nhận OTP, gửi mã, challengeId và dữ liệu đăng ký đến POST /api/v1/auth/register. Chỉ tạo tài khoản và hồ sơ khi mã đúng. Trước đó, email chưa có tài khoản để đăng nhập.
-- Đổi email gửi mã đến **địa chỉ mới** qua POST /api/v1/profile/credentials/email/send bằng phiên, CSRF và mật khẩu hiện tại. PATCH /api/v1/profile/credentials chỉ đổi email khi mã đúng. Sau khi lưu, các phiên cũ bị thu hồi. Đổi riêng mật khẩu tiếp tục dùng mật khẩu hiện tại.
+- Đăng ký, đăng nhập, đặt lại mật khẩu và đổi email do Supabase Auth SDK xử lý. Backend xác minh JWT qua JWKS rồi JIT tạo/liên kết hồ sơ PostgreSQL; tài khoản cũ chỉ liên kết theo email chính xác khi email đã được xác minh.
+- Tính năng chính yêu cầu claim `email_verified` đã ký trong access token. Nếu Supabase chưa phát claim này, cấu hình Custom Access Token Hook. Admin chỉ nhận diện từ `app_metadata.role` trong JWT đã xác minh.
 - Mã sáu chữ số dùng một lần, hết hạn sau 10 phút, tối đa năm lần thử và gửi lại sau ít nhất 60 giây. Dùng Resend hoặc Gmail theo cấu hình đang hoạt động. Tài khoản đã tồn tại trước migration vẫn đăng nhập như trước và có thể xác minh email trong Hồ sơ.
 
 ## Triển khai và nghiệm thu

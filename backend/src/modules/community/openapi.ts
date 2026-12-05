@@ -6,12 +6,12 @@ const response = (description: string, schema: object) => ({ description, conten
 const error = (description: string) => response(description, { $ref: '#/components/schemas/Error' });
 const body = (schema: object) => ({ required: true, content: json(schema) });
 const plantId = { $ref: '#/components/parameters/PlantId' };
-const csrf = { $ref: '#/components/parameters/Csrf' };
+const origin = { $ref: '#/components/parameters/Origin' };
 const operation = (summary: string, operationId: string) => ({
-  summary, operationId, tags: ['Cộng đồng'], security: [{ sessionCookie: [] }],
+  summary, operationId, tags: ['Cộng đồng'], security: [{ bearerAuth: [] }],
 });
 const commonErrors = { '400': error('Dữ liệu không hợp lệ.'), '401': error('Cần đăng nhập.') };
-const mutationError = { '403': error('Origin hoặc CSRF token không hợp lệ.') };
+const mutationError = { '403': error('Origin không hợp lệ.') };
 const notFound = { '404': error('Không tìm thấy cây hoặc tài nguyên đang ẩn.') };
 const rateError = { '429': error('Vượt giới hạn yêu cầu.') };
 
@@ -72,7 +72,7 @@ export const communityPaths = {
       responses: { '200': response('Trạng thái chia sẻ.', share), ...commonErrors, ...notFound },
     },
     put: {
-      ...operation('Chia sẻ hoặc ẩn cây của mình', 'updatePlantShare'), parameters: [csrf],
+      ...operation('Chia sẻ hoặc ẩn cây của mình', 'updatePlantShare'), parameters: [origin],
       description: 'Áp dụng cả cây đã lưu trữ. includeHistory cho phép thành viên xem nhật ký, ảnh và kết quả gắn với cây, gồm nội dung được thêm sau này. Mặc định chỉ chia sẻ phần giới thiệu.',
       requestBody: body({ oneOf: [
         object({ shared: { ...boolean, enum: [true] }, title, caption, includeHistory: { ...boolean, default: false } }, ['shared', 'title']),
@@ -116,7 +116,7 @@ export const communityPaths = {
       responses: { '200': response('Danh sách bình luận.', page(comment)), ...commonErrors, ...notFound, ...rateError },
     },
     post: {
-      ...operation('Đăng bình luận', 'postCommunityComment'), parameters: [csrf],
+      ...operation('Đăng bình luận', 'postCommunityComment'), parameters: [origin],
       requestBody: body(object({ body: commentBody })),
       responses: { '201': response('Bình luận vừa đăng.', comment), ...commonErrors, ...mutationError, ...notFound, ...rateError },
     },
@@ -124,7 +124,7 @@ export const communityPaths = {
   '/community/plants/{plantId}/comments/{commentId}': {
     parameters: [plantId, { name: 'commentId', in: 'path', required: true, schema: uuid }],
     delete: {
-      ...operation('Xóa bình luận của mình hoặc trên cây của mình', 'removeCommunityComment'), parameters: [csrf],
+      ...operation('Xóa bình luận của mình hoặc trên cây của mình', 'removeCommunityComment'), parameters: [origin],
       responses: { '204': { description: 'Đã xóa bình luận.' }, ...commonErrors, ...mutationError, ...notFound },
     },
   },

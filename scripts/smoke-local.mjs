@@ -1,20 +1,18 @@
-import { fixtureEmailProof } from './otp-fixture.mjs';
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const origin = new URL(process.argv[2] ?? 'http://localhost:8080').origin;
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname), 'Chỉ chạy với môi trường local.');
 
-async function request(path, status, { method = 'GET', body, session, csrf = true, requestOrigin = origin, idempotencyKey } = {}) {
+async function request(path, status, { method = 'GET', body, session, requestOrigin = origin, idempotencyKey } = {}) {
   const headers = { Accept: 'application/json' };
   if (method !== 'GET') headers.Origin = requestOrigin;
   const multipart = body instanceof FormData;
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-  if (session) headers.Cookie = session.cookie;
-  if (session && csrf && method !== 'GET') headers['X-CSRF-Token'] = session.csrfToken;
+  if (session) headers.Authorization = `Bearer ${session.accessToken}`;
   const res = await fetch(`${origin}${path}`, {
     method,
     headers,
@@ -25,103 +23,37 @@ async function request(path, status, { method = 'GET', body, session, csrf = tru
   return res;
 }
 
-function testCredentials() {
-  return { email: `smoke-${randomUUID()}@example.test`, password: randomBytes(24).toString('base64url') };
-}
-
-async function signIn(credentials) {
-  const login = await request('/api/v1/auth/login', 200, { method: 'POST', body: credentials });
-  const cookie = login.headers.getSetCookie().find((value) => value.startsWith('plantcare_session='));
-  assert.ok(cookie?.includes('HttpOnly'), 'Cần có cookie HttpOnly');
-  const { csrfToken, user } = await login.json();
-  assert.ok(csrfToken && user.role === 'user');
-  assert.deepEqual(Object.keys(user).sort(), ['email', 'emailVerifiedAt', 'id', 'role']);
-  assert.ok(Number.isFinite(Date.parse(user.emailVerifiedAt)), 'Tài khoản phải có thời điểm xác thực email hợp lệ');
-  return { cookie: cookie.split(';')[0], csrfToken };
-}
-
-async function registerAndLogin(phone, displayName) {
-  const credentials = testCredentials();
-  await request('/api/v1/auth/register', 200, { method: 'POST', body: { ...credentials, ...fixtureEmailProof(credentials.email), phone, displayName } });
-  return { ...await signIn(credentials), credentials };
+async function account(name) {
+  const accessToken = process.env[`SUPABASE_TEST_${name}_ACCESS_TOKEN`];
+  assert.ok(accessToken, `Thiếu SUPABASE_TEST_${name}_ACCESS_TOKEN.`);
+  const session = { accessToken };
+  await request('/api/v1/auth/me', 200, { session });
+  return session;
 }
 
 const docs = await request('/docs/', 200);
 assert.match(await docs.text(), /swagger-ui/i);
 const spec = await (await request('/openapi.json', 200)).json();
-assert.ok(spec.paths['/auth/login'].post && spec.paths['/plants'].post);
+assert.ok(spec.paths['/auth/me'].get && spec.paths['/plants'].post);
+assert.ok(!spec.paths['/auth/login'] && !spec.paths['/auth/register']);
 assert.ok(spec.paths['/diagnoses'].post && spec.paths['/community/plants'].get && spec.paths['/chat'].post);
 assert.ok(spec.paths['/plants/{plantId}/notes'].post && spec.paths['/plants/{plantId}/notes/{logId}'].patch);
-assert.ok(spec.paths['/profile/credentials'].patch && spec.paths['/profile/avatar'].put);
+assert.ok(!spec.paths['/profile/credentials'] && spec.paths['/profile/avatar'].put);
 assert.ok(spec.paths['/community/plants/{plantId}/notes'].get && spec.paths['/community/plants/{plantId}/diagnoses'].get);
 await request('/health/ready', 200);
 await request('/api/v1/auth/me', 401);
 
-const passwordErrors = [
-  { password: 'a'.repeat(11), code: 'PASSWORD_TOO_SHORT', message: 'Mật khẩu phải có ít nhất 12 ký tự.' },
-  { password: 'a'.repeat(129), code: 'PASSWORD_TOO_LONG', message: 'Mật khẩu chỉ được có tối đa 128 ký tự.' },
-];
-for (const { password, code, message } of passwordErrors) {
-  const invalidRegistration = await request('/api/v1/auth/register', 400, {
-    method: 'POST', body: { ...testCredentials(), password, challengeId: randomUUID(), code: '123456' },
-  });
-  const result = await invalidRegistration.json();
-  assert.equal(result.code, code);
-  assert.equal(result.message, message);
-}
-
-const pendingCredentials = testCredentials();
-await request('/api/v1/auth/register', 400, { method: 'POST', body: pendingCredentials });
-await request('/api/v1/auth/login', 401, { method: 'POST', body: pendingCredentials });
-const registerProof = fixtureEmailProof(pendingCredentials.email);
-await request('/api/v1/auth/register', 400, { method: 'POST', body: {
-  ...pendingCredentials, ...registerProof, code: registerProof.code === '000000' ? '111111' : '000000',
-} });
-await request('/api/v1/auth/login', 401, { method: 'POST', body: pendingCredentials });
-
-const otherCredentials = testCredentials();
-const wrongRecipient = await request('/api/v1/auth/register', 400, {
-  method: 'POST', body: { ...otherCredentials, ...registerProof },
-});
-assert.equal((await wrongRecipient.json()).code, 'EMAIL_CODE_INVALID');
-const expiredCredentials = testCredentials();
-const expiredProof = fixtureEmailProof(expiredCredentials.email, '', { expired: true });
-const expired = await request('/api/v1/auth/register', 400, {
-  method: 'POST', body: { ...expiredCredentials, ...expiredProof },
-});
-assert.equal((await expired.json()).code, 'EMAIL_CODE_INVALID');
-
-await request('/api/v1/auth/register', 200, { method: 'POST', body: { ...pendingCredentials, ...registerProof } });
-const replayedProof = await request('/api/v1/auth/register', 400, {
-  method: 'POST', body: { ...pendingCredentials, ...registerProof },
-});
-assert.equal((await replayedProof.json()).code, 'EMAIL_CODE_INVALID');
-
-const owner = await registerAndLogin('0900 111 222', '  Người trồng thử nghiệm  ');
-const visitor = await registerAndLogin();
+const owner = await account('OWNER');
+const visitor = await account('VISITOR');
 const profilePath = '/api/v1/profile';
 await request(profilePath, 401);
 const initialProfile = await (await request(profilePath, 200, { session: owner })).json();
-assert.deepEqual(initialProfile, { email: owner.credentials.email, displayName: 'Người trồng thử nghiệm', phone: '+84900111222', avatarUrl: null });
-await request('/api/v1/auth/register', 409, {
-  method: 'POST', body: { ...owner.credentials, ...fixtureEmailProof(owner.credentials.email), displayName: 'Tên từ yêu cầu trùng', phone: '0999 999 999' },
-});
-assert.deepEqual(await (await request(profilePath, 200, { session: owner })).json(), initialProfile);
+assert.ok(initialProfile.email && initialProfile.displayName);
 const profileUpdate = { displayName: 'Người làm vườn', phone: '0912 345 678' };
-await request(profilePath, 403, { method: 'PATCH', body: profileUpdate, csrf: false, session: owner });
 const updatedProfile = await (await request(profilePath, 200, { method: 'PATCH', body: profileUpdate, session: owner })).json();
 assert.equal(updatedProfile.displayName, profileUpdate.displayName);
 assert.equal(updatedProfile.phone, '+84912345678');
-const visitorProfile = await (await request(profilePath, 200, { session: visitor })).json();
-assert.equal(visitorProfile.phone, null);
-for (const { password, code, message } of passwordErrors) {
-  const invalidChange = await request(`${profilePath}/credentials`, 400, {
-    method: 'PATCH', session: owner, body: { currentPassword: owner.credentials.password, newPassword: password },
-  });
-  const result = await invalidChange.json();
-  assert.equal(result.code, code);
-  assert.equal(result.message, message);
-}
+await request(profilePath, 401);
 await request('/api/v1/auth/me', 200, { session: owner });
 const catalog = await (await request('/api/v1/catalog/species', 200, { session: owner })).json();
 for (const crop of ['tomato', 'cucumber', 'chili', 'basil', 'mint']) {
@@ -129,7 +61,6 @@ for (const crop of ['tomato', 'cucumber', 'chili', 'basil', 'mint']) {
 }
 
 const body = { speciesCode: 'tomato', nickname: 'Cà chua thử nghiệm', plantedOn: '2026-11-12' };
-await request('/api/v1/plants', 403, { method: 'POST', body, session: owner, csrf: false });
 await request('/api/v1/plants', 403, { method: 'POST', body, session: owner, requestOrigin: 'https://example.test' });
 await request('/api/v1/plants', 400, { method: 'POST', body: { ...body, nickname: 'invalid\0name' }, session: owner });
 const plant = await (await request('/api/v1/plants', 201, { method: 'POST', body, session: owner })).json();
@@ -219,8 +150,6 @@ if (!chatSettings.modelEnabled) {
 }
 assert.match((await askCare('viet code cay nhi phan')).text, /ngoài phần mình hỗ trợ/i);
 assert.match((await askCare('tks nha')).text, /không có gì/i);
-await request('/api/v1/chat', 403, { method: 'POST', session: owner, csrf: false, body: { question: 'Tưới dưa leo thế nào?' } });
-
 const attached = await (await request('/api/v1/chat', 200, {
   method: 'POST', session: owner, body: { question: 'Tưới thế nào?', plantId: plant.id },
 })).json();
@@ -263,7 +192,6 @@ assert.ok(textNote.isJournalNote && textNote.photoUrl === null);
 assert.deepEqual(textNote.photoUrls, []);
 assert.equal(textNote.happenedAt, '2026-11-14T02:00:00.000Z');
 await request(journalPath, 404, { method: 'POST', session: visitor, body: journalBody });
-await request(journalPath, 403, { method: 'POST', session: owner, csrf: false, body: journalBody });
 function noteUpload(note, date) {
   const form = new FormData();
   form.set('image', leaf, 'demo-leaf.jpg');
@@ -407,28 +335,8 @@ assert.equal(archived.items[0].id, plant.id);
 await request('/api/v1/chat', 404, {
   method: 'POST', session: owner, body: { question: 'Kiểm tra cây', plantId: plant.id },
 });
-const secondary = await signIn(owner.credentials);
-const newCredentials = testCredentials();
-const accountId = (await (await request('/api/v1/auth/me', 200, { session: owner })).json()).user.id;
-const changeCredentials = (currentPassword, credentials, status, proof = {}) => request(`${profilePath}/credentials`, status, {
-  method: 'PATCH', session: owner, body: { currentPassword, email: credentials.email, newPassword: credentials.password, ...proof },
-});
-await changeCredentials(randomBytes(24).toString('base64url'), newCredentials, 403);
-await changeCredentials(owner.credentials.password, visitor.credentials, 409, fixtureEmailProof(visitor.credentials.email, accountId));
-await changeCredentials(owner.credentials.password, newCredentials, 400);
-const changeProof = fixtureEmailProof(newCredentials.email, accountId);
-await changeCredentials(owner.credentials.password, newCredentials, 400, { ...changeProof, code: changeProof.code === '000000' ? '111111' : '000000' });
 await request('/api/v1/auth/me', 200, { session: owner });
-await changeCredentials(owner.credentials.password, newCredentials, 204, changeProof);
-await request('/api/v1/auth/me', 401, { session: owner });
-await request('/api/v1/auth/me', 401, { session: secondary });
-await request('/api/v1/auth/login', 401, { method: 'POST', body: owner.credentials });
-const newSession = await signIn(newCredentials);
-const savedProfile = await (await request(profilePath, 200, { session: newSession })).json();
-assert.deepEqual(savedProfile, { ...profileWithAvatar, email: newCredentials.email });
-await request(`${profilePath}/avatar`, 204, { method: 'DELETE', session: newSession });
-await request(savedProfile.avatarUrl, 404, { session: newSession });
-await request('/api/v1/auth/logout', 204, { method: 'POST', session: newSession });
-await request('/api/v1/auth/logout', 204, { method: 'POST', session: visitor });
+await request(`${profilePath}/avatar`, 204, { method: 'DELETE', session: owner });
+await request(profileWithAvatar.avatarUrl, 404, { session: owner });
 
-console.log('PASS: Swagger, hồ sơ, đổi thông tin đăng nhập, nhật ký nhiều ảnh, chia sẻ lịch sử, thu hồi quyền xem ảnh và chatbot.');
+console.log('PASS: Swagger, Supabase Bearer auth, hồ sơ, nhật ký nhiều ảnh, chia sẻ lịch sử, thu hồi quyền xem ảnh và chatbot.');

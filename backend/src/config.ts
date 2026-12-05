@@ -1,13 +1,15 @@
 export interface Config {
   databaseUrl: string;
-  csrfSecret: string;
+  communityAliasSecret: string;
+  supabaseUrl: string;
+  supabaseSecretKey?: string;
   appOrigin: string;
   allowedOrigins: readonly string[];
   host: string;
   port: number;
   trustProxy: boolean;
   enableSwagger: boolean;
-  cookieSecure: boolean;
+  httpsOnly: boolean;
   dbPoolMax: number;
 }
 
@@ -44,8 +46,16 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new ConfigError("DATABASE_URL phải trỏ đến một cơ sở dữ liệu PostgreSQL.");
   }
 
-  const csrfSecret = env.CSRF_SECRET?.trim() ?? "";
-  if (csrfSecret.length < 32) throw new ConfigError("CSRF_SECRET cần ít nhất 32 ký tự.");
+  const communityAliasSecret = env.COMMUNITY_ALIAS_SECRET?.trim() ?? "";
+  if (communityAliasSecret.length < 32) throw new ConfigError("COMMUNITY_ALIAS_SECRET cần ít nhất 32 ký tự.");
+
+  const supabase = parseUrl(env.SUPABASE_URL, "SUPABASE_URL");
+  const localSupabaseHttp = !production && ["localhost", "127.0.0.1"].includes(supabase.hostname);
+  if (!supabase.hostname || supabase.pathname !== "/" || supabase.search || supabase.hash
+    || supabase.username || supabase.password
+    || (supabase.protocol !== "https:" && !(supabase.protocol === "http:" && localSupabaseHttp))) {
+    throw new ConfigError("Cấu hình SUPABASE_URL phải là origin HTTPS hợp lệ.");
+  }
 
   function readOrigin(value: string | undefined, name: string) {
     const url = parseUrl(value, name);
@@ -61,24 +71,26 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const origins = [origin, ...(additional
     ? additional.split(",").map(value => readOrigin(value.trim(), "APP_ADDITIONAL_ORIGINS"))
     : [])];
-  const cookieSecure = flag(env.COOKIE_SECURE, production || origin.protocol === "https:", "COOKIE_SECURE");
+  const httpsOnly = flag(env.HTTPS_ONLY, production || origin.protocol === "https:", "HTTPS_ONLY");
   for (const candidate of origins) {
     const local = ["localhost", "127.0.0.1", "[::1]"].includes(candidate.hostname);
-    if (production && !local && (candidate.protocol !== "https:" || !cookieSecure)) {
-      throw new ConfigError("Mọi origin công khai cần HTTPS và COOKIE_SECURE=true.");
+    if (production && !local && (candidate.protocol !== "https:" || !httpsOnly)) {
+      throw new ConfigError("Mọi origin công khai cần HTTPS và HTTPS_ONLY=true.");
     }
   }
 
   return {
     databaseUrl,
-    csrfSecret,
+    communityAliasSecret,
+    supabaseUrl: supabase.origin,
+    supabaseSecretKey: env.SUPABASE_SECRET_KEY?.trim() || undefined,
     appOrigin: origin.origin,
     allowedOrigins: [...new Set(origins.map(candidate => candidate.origin))],
     host: env.HOST ?? "127.0.0.1",
     port: positiveInteger(env.PORT, 3000, 65_535, "PORT"),
     trustProxy: flag(env.TRUST_PROXY, false, "TRUST_PROXY"),
     enableSwagger: flag(env.ENABLE_SWAGGER, !production, "ENABLE_SWAGGER"),
-    cookieSecure,
+    httpsOnly,
     dbPoolMax: positiveInteger(env.DB_POOL_MAX, 10, 50, "DB_POOL_MAX"),
   };
 }

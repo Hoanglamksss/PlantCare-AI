@@ -28,10 +28,10 @@ Kết quả không khẳng định cây mắc bệnh. Chatbot cũng chưa gọi 
 
 ### 3.1 Tài khoản và quyền truy cập
 
-1. Người dùng đăng ký bằng email và mật khẩu; nếu cung cấp số điện thoại thì lưu vào hồ sơ. Đăng ký công khai luôn tạo quyền `user`.
-2. Khi đăng nhập thành công, hệ thống cấp cookie phiên; trình duyệt dùng CSRF token cho thao tác ghi.
-3. API lấy ID chủ sở hữu từ phiên, không tin ID tài khoản do client gửi. Cây, nhật ký, ảnh và lần sàng lọc riêng chỉ được đọc/ghi bởi chủ sở hữu.
-4. Đăng xuất thu hồi phiên. Đổi email hoặc mật khẩu yêu cầu mật khẩu hiện tại và thu hồi các phiên đang có.
+1. Supabase Auth quản lý đăng ký, đăng nhập, xác minh email, khôi phục mật khẩu và phiên; frontend dùng publishable key.
+2. Backend xác minh access token qua JWKS, issuer, audience và thời hạn; khi gặp người dùng mới lần đầu, tạo/liên kết hồ sơ PostgreSQL bằng Supabase subject.
+3. API lấy ID chủ sở hữu từ JWT đã xác minh, không tin ID tài khoản do client gửi. Cây, nhật ký, ảnh và lần sàng lọc riêng chỉ được đọc/ghi bởi chủ sở hữu.
+4. Quyền Admin chỉ đọc từ `app_metadata.role` trong token đã xác minh. Thao tác ghi kiểm tra Origin. Password hashes/sessions cũ được giữ, không còn dùng để xác thực request.
 
 ### 3.2 Theo dõi cây và nhật ký
 
@@ -43,7 +43,7 @@ Kết quả không khẳng định cây mắc bệnh. Chatbot cũng chưa gọi 
 ### 3.3 Sàng lọc ảnh
 
 1. User chọn/chụp ảnh, chọn loài và tùy chọn gắn với một cây của mình. Loài của cây phải khớp loài gửi lên.
-2. API kiểm tra phiên, CSRF, định dạng/kích thước ảnh, giới hạn hàng đợi và khóa chống gửi trùng.
+2. API xác minh Bearer JWT, Origin, định dạng/kích thước ảnh, giới hạn hàng đợi và khóa chống gửi trùng.
 3. Ảnh được chuẩn hóa thành JPEG và bỏ metadata EXIF; ảnh lưu trong bucket riêng tư MinIO (local), còn PostgreSQL lưu metadata, trạng thái và job.
 4. API nhận yêu cầu bất đồng bộ và trả `202 Accepted` cùng ID chẩn đoán. Worker trong backend nhận job, đọc ảnh từ MinIO rồi gọi dịch vụ Python.
 5. Backend lưu trạng thái/kết quả sàng lọc. Gợi ý chăm sóc được ghép theo loài và các dấu hiệu đã lưu khi API trả kết quả.
@@ -95,7 +95,7 @@ flowchart TD
 ### Luồng 2 — Sàng lọc ảnh
 
 1. User chụp/chọn ảnh, xem trước, chọn loài và tùy chọn cây; client giữ `Idempotency-Key` để gửi lại an toàn khi mạng lỗi.
-2. Backend xác thực phiên/CSRF, kiểm tra đầu vào, quyền sở hữu cây, giới hạn tải và khóa trùng.
+2. Backend xác minh Bearer JWT/Origin, kiểm tra đầu vào, quyền sở hữu cây, giới hạn tải và khóa trùng.
 3. Python chuẩn hóa ảnh; backend lưu ảnh riêng tư và ghi chẩn đoán/job. Nếu dữ liệu đã được gửi trước đó với cùng khóa, backend trả lại ID cũ.
 4. Worker xử lý job qua các trạng thái `queued` → `processing` → `completed` hoặc `failed`, sử dụng lease để tránh hai worker cùng hoàn tất một job.
 5. React gọi API đọc trạng thái theo ID. Khi hoàn tất, giao diện hiển thị dấu hiệu, hướng dẫn và nguồn; khi chưa chắc chắn, hướng dẫn chụp lại/quan sát thêm thay vì kết luận bệnh.
@@ -159,9 +159,9 @@ sequenceDiagram
     participant Q as Worker trong backend
 
     U->>W: Chọn ảnh, loài, cây tùy chọn
-    W->>N: POST /api/v1/diagnoses (multipart, cookie, CSRF, Idempotency-Key)
+    W->>N: POST /api/v1/diagnoses (multipart, Bearer JWT, Idempotency-Key)
     N->>A: Chuyển tiếp yêu cầu cùng origin
-    A->>A: Xác thực phiên, CSRF, định dạng và giới hạn tải
+    A->>A: Xác minh JWT, Origin, định dạng và giới hạn tải
     A->>D: Kiểm tra khóa idempotency, loài, quyền sở hữu cây và sức chứa
     alt Khóa đã dùng cho cùng nội dung
         A-->>W: 200 + ID/trạng thái của lần sàng lọc cũ
@@ -213,7 +213,7 @@ sequenceDiagram
 
     U->>W: Nhập ghi chú/ngày giờ, chọn tối đa 4 ảnh
     W->>A: POST /api/v1/plants/{plantId}/notes (JSON hoặc multipart)
-    A->>A: Kiểm tra phiên, CSRF, ảnh và giới hạn tải
+    A->>A: Kiểm tra JWT, Origin, ảnh và giới hạn tải
     A->>D: Kiểm tra cây thuộc tài khoản
     loop Mỗi ảnh được gửi
         A->>P: Chuẩn hóa JPEG và bỏ EXIF
@@ -238,7 +238,7 @@ sequenceDiagram
 
     Owner->>W: Chọn chia sẻ, tiêu đề và includeHistory
     W->>A: PUT /api/v1/plants/{plantId}/share
-    A->>A: Kiểm tra phiên, CSRF và quyền sở hữu
+    A->>A: Kiểm tra JWT, Origin và quyền sở hữu
     A->>D: Lưu bài chia sẻ và cờ chia sẻ lịch sử
     A-->>W: Trả trạng thái chia sẻ
     Reader->>W: Mở bài cây trong cộng đồng
@@ -261,7 +261,7 @@ sequenceDiagram
 
 - PostgreSQL lưu dữ liệu cấu trúc; các ràng buộc khóa ngoại ghép bảo đảm ảnh/cây gắn đúng chủ và lần sàng lọc gắn đúng loài.
 - Object key ảnh là ngẫu nhiên/nội bộ, bucket không public. API chỉ đọc ảnh sau khi kiểm tra chủ sở hữu hoặc trạng thái chia sẻ hiện hành.
-- Mật khẩu băm Argon2id; database lưu bản băm token phiên, không lưu token cookie thuần. API kiểm tra `Origin` và CSRF cho thao tác thay đổi dữ liệu.
+- Supabase Auth quản lý credential và session. Backend xác minh Bearer JWT và kiểm tra `Origin` cho thao tác thay đổi dữ liệu. Access token, secret key và dữ liệu riêng không ghi vào log.
 - Ảnh được giải mã, kiểm tra định dạng/kích thước, xoay theo EXIF rồi mã hóa lại; metadata EXIF không được giữ trong ảnh chuẩn hóa.
 - Chi tiết vòng đời/xóa ảnh và schema ở [vòng đời dữ liệu](../04-du-lieu/vong-doi-du-lieu.md) và [ràng buộc SQL](../04-du-lieu/rang-buoc.md).
 

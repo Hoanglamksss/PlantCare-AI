@@ -7,11 +7,9 @@ type Suggestion = { temperature: number; rain: number; advice: string; source: '
 export function CareSuggestion({
   plants,
   onExpired,
-  csrfToken
 }: {
   plants: Plant[];
   onExpired: () => void;
-  csrfToken: string;
 }) {
   const [region, setRegion] = useState(''),
     [plantId, setPlantId] = useState(''),
@@ -27,7 +25,6 @@ export function CareSuggestion({
     const c = new AbortController();
     request<Suggestion>('/tasks/suggestion', {
       method: 'POST',
-      csrfToken,
       body: {
         region,
         plantId: selectedId
@@ -39,7 +36,7 @@ export function CareSuggestion({
       if (!c.signal.aborted) setError(displayError(e, onExpired));
     });
     return () => c.abort();
-  }, [region, selectedId, revision, onExpired, csrfToken]);
+  }, [region, selectedId, revision, onExpired]);
   if (!plant) return null;
   return <Card className="care-suggestion"><h2>Gợi ý AI</h2><div className="schedule-form-row"><label className="field">Cây<select value={plant.id} onChange={e => setPlantId(e.target.value)}>{plants.map(p => <option key={p.id} value={p.id}>{p.nickname}</option>)}</select></label>
     <label className="field">Thời tiết khu vực<select value={region} onChange={e => setRegion(e.target.value)}><option value="">Chọn khu vực</option><option value="hanoi">Hà Nội</option><option value="danang">Đà Nẵng</option><option value="hcm">TP. Hồ Chí Minh</option></select></label></div>

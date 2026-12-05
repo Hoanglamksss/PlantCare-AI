@@ -1,25 +1,19 @@
-import { OtpCode } from './OtpCode';
-import { useRef, useState, type FormEvent } from 'react';
-import { displayError, request } from './api';
-import { useEmailCodeCooldown } from './email-code';
-import { maskEmail } from './email';
+import { useState, type FormEvent } from 'react';
+import { getSupabaseClient } from './supabase';
 import { newPasswordError } from './password';
 import { Dialog, ErrorNotice } from './ui';
 
 type Controls = {
-  csrfToken: string;
   onClose: () => void;
   onSaved: () => void;
   onExpired: () => void;
 };
 
-function CurrentPassword() {
-  return <label className="field">Mật khẩu hiện tại
-    <input name="currentPassword" type="password" autoComplete="current-password" required maxLength={128} />
-  </label>;
+function authError(error: unknown) {
+  return error instanceof Error ? error.message : 'Không thể cập nhật thông tin tài khoản. Vui lòng thử lại.';
 }
 
-export function ChangePasswordDialog({ csrfToken, onClose, onSaved, onExpired }: Controls) {
+export function ChangePasswordDialog({ onClose, onSaved }: Controls) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -27,29 +21,27 @@ export function ChangePasswordDialog({ csrfToken, onClose, onSaved, onExpired }:
     event.preventDefault();
     if (busy) return;
     const fields = new FormData(event.currentTarget);
-    const currentPassword = String(fields.get('currentPassword') ?? '');
-    const newPassword = String(fields.get('newPassword') ?? '');
-    const issue = newPasswordError(newPassword);
+    const password = String(fields.get('newPassword') ?? '');
+    const issue = newPasswordError(password);
     if (issue) { setError(issue); return; }
-    if (newPassword !== fields.get('confirmation')) { setError('Hai lần nhập mật khẩu mới chưa khớp.'); return; }
+    if (password !== fields.get('confirmation')) { setError('Hai lần nhập mật khẩu mới chưa khớp.'); return; }
     setBusy(true);
     setError('');
     try {
-      await request('/profile/credentials', { method: 'PATCH', csrfToken, body: { currentPassword, newPassword } });
+      const { error: updateError } = await getSupabaseClient().auth.updateUser({ password });
+      if (updateError) throw updateError;
       onSaved();
     } catch (failure) {
-      setError(displayError(failure, onExpired));
+      setError(authError(failure));
     } finally {
       setBusy(false);
     }
   }
 
   return <Dialog title="Đổi mật khẩu" busy={busy} onDismiss={onClose}>
-    <p className="muted profile-dialog-copy">Sau khi lưu, hãy đăng nhập lại bằng mật khẩu mới.</p>
     <ErrorNotice message={error} />
     <form onSubmit={(event) => void submit(event)}>
       <fieldset disabled={busy} className="form-stack">
-        <CurrentPassword />
         <label className="field">Mật khẩu mới
           <input name="newPassword" type="password" autoComplete="new-password" required minLength={12} maxLength={128}
             onInvalid={(event) => event.currentTarget.setCustomValidity(newPasswordError(event.currentTarget.value))}
@@ -68,89 +60,46 @@ export function ChangePasswordDialog({ csrfToken, onClose, onSaved, onExpired }:
   </Dialog>;
 }
 
-export function ChangeEmailDialog({ email, csrfToken, onClose, onSaved, onExpired }: Controls & { email: string }) {
-  const [emailInput, setEmailInput] = useState('');
-  const [challengeId, setChallengeId] = useState<string | null>(null);
-  const [code, setCode] = useState('');
-  const [sending, setSending] = useState(false);
-  const [saving, setSaving] = useState(false);
+export function ChangeEmailDialog({ email, onClose, onSaved }: Controls & { email: string }) {
+  const [nextEmail, setNextEmail] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const form = useRef<HTMLFormElement>(null);
-  const nextEmail = emailInput.trim().toLowerCase();
-  const cooldown = useEmailCodeCooldown(nextEmail);
-  const busy = sending || saving;
-
-  async function sendCode(currentPassword: string) {
-    if (busy || cooldown.remaining) return;
-    if (nextEmail === email.toLowerCase()) { setError('Hãy nhập địa chỉ email mới.'); return; }
-    setSending(true);
-    setError('');
-    try {
-      const result = await request<{ challengeId: string }>('/profile/credentials/email/send', {
-        method: 'POST', csrfToken, body: { email: nextEmail, currentPassword },
-      });
-      setChallengeId(result.challengeId);
-      setCode('');
-      cooldown.start();
-    } catch (failure) {
-      cooldown.handleLimit(failure);
-      setError(displayError(failure, onExpired));
-    } finally {
-      setSending(false);
-    }
-  }
+  const [notice, setNotice] = useState('');
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const currentPassword = String(new FormData(event.currentTarget).get('currentPassword') ?? '');
-    if (!challengeId) { await sendCode(currentPassword); return; }
-    setSaving(true);
+    if (nextEmail.trim().toLowerCase() === email.toLowerCase()) {
+      setError('Hãy nhập địa chỉ email mới.');
+      return;
+    }
+    setBusy(true);
     setError('');
+    setNotice('');
     try {
-      await request('/profile/credentials', {
-        method: 'PATCH', csrfToken, body: { email: nextEmail, currentPassword, challengeId, code },
-      });
+      const { error: updateError } = await getSupabaseClient().auth.updateUser({ email: nextEmail.trim().toLowerCase() });
+      if (updateError) throw updateError;
+      setNotice('Đã gửi thư xác nhận đến email mới. Hoàn tất xác minh để áp dụng thay đổi.');
       onSaved();
     } catch (failure) {
-      setError(displayError(failure, onExpired));
+      setError(authError(failure));
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   }
 
-  function resend() {
-    const password = form.current?.elements.namedItem('currentPassword');
-    if (!(password instanceof HTMLInputElement) || !password.reportValidity()) return;
-    void sendCode(password.value);
-  }
-
-  const sendLabel = cooldown.remaining ? `Gửi lại sau ${cooldown.remaining} giây` : 'Gửi mã xác minh';
   return <Dialog title="Đổi email" busy={busy} onDismiss={onClose}>
-    <p className="muted profile-dialog-copy">Email hiện tại <strong>{maskEmail(email)}</strong></p>
+    <p className="muted profile-dialog-copy">Email hiện tại: <strong>{email}</strong></p>
     <ErrorNotice message={error} />
-    <form ref={form} onSubmit={(event) => void submit(event)}>
+    {notice && <p className="notice" role="status">{notice}</p>}
+    <form onSubmit={(event) => void submit(event)}>
       <fieldset disabled={busy} className="form-stack">
-        {!challengeId && <label className="field">Email mới
-          <input name="newEmail" type="email" autoComplete="off" maxLength={254} value={emailInput} required
-            onChange={(event) => { setEmailInput(event.target.value); setError(''); }} />
-        </label>}
-        <CurrentPassword />
-        {challengeId && <>
-          <p className="notice" role="status">Mã đã gửi đến <strong>{maskEmail(nextEmail)}</strong> và có hiệu lực 10 phút.</p>
-          <OtpCode value={code} onChange={setCode} disabled={busy} invalid={!!error}/>
-          <div className="profile-actions">
-            <button type="button" className="text-button" onClick={() => { setChallengeId(null); setCode(''); setError(''); }}>Sửa email mới</button>
-            <button type="button" className="text-button" disabled={cooldown.remaining > 0} onClick={resend}>
-              {cooldown.remaining ? sendLabel : 'Gửi lại mã'}
-            </button>
-          </div>
-        </>}
+        <label className="field">Email mới
+          <input type="email" autoComplete="email" maxLength={254} value={nextEmail} required onChange={(event) => setNextEmail(event.target.value)} />
+        </label>
         <div className="form-actions">
           <button className="button button-secondary" type="button" onClick={onClose}>Hủy</button>
-          <button className="button button-primary" type="submit" disabled={!challengeId && cooldown.remaining > 0}>
-            {sending ? 'Đang gửi mã…' : saving ? 'Đang lưu…' : challengeId ? 'Xác minh và đổi email' : sendLabel}
-          </button>
+          <button className="button button-primary" type="submit">{busy ? 'Đang gửi…' : 'Gửi thư xác nhận'}</button>
         </div>
       </fieldset>
     </form>

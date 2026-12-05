@@ -10,7 +10,7 @@ import { Dialog, ErrorNotice } from './ui';
 import './journal.css';
 
 type JournalForm = { kind: 'care' | 'note' } | { kind: 'date'; entry: CareLog };
-type SessionControls = { csrfToken: string; onExpired: () => void };
+type SessionControls = { onExpired: () => void };
 type Photo = { src: string; alt: string };
 const maxJournalPhotos = 4;
 const maxJournalBytes = 8 * 1024 * 1024;
@@ -25,7 +25,7 @@ const scanStatuses = {
 };
 const activityIcons = { watering: Droplets, fertilizing: Leaf, observation: Eye };
 
-export function PlantJournal({ plantId, archived, locked, csrfToken, onExpired, onScan }: SessionControls & {
+export function PlantJournal({ plantId, archived, locked, onExpired, onScan }: SessionControls & {
   plantId: string;
   archived: boolean;
   locked: boolean;
@@ -89,7 +89,7 @@ export function PlantJournal({ plantId, archived, locked, csrfToken, onExpired, 
           {(scan) => <AssessmentEntry key={scan.id} scan={scan} onOpen={setPhoto} />}
         </JournalCollection>
       </section>
-      {form && <JournalEntryDialog form={form} plantPath={plantPath} csrfToken={csrfToken} onExpired={onExpired} onDismiss={() => setForm(null)} onSaved={(message) => {
+      {form && <JournalEntryDialog form={form} plantPath={plantPath} onExpired={onExpired} onDismiss={() => setForm(null)} onSaved={(message) => {
         setNotice(message);
         setForm(null);
         logs.reload();
@@ -155,7 +155,7 @@ function AssessmentEntry({ scan, onOpen }: { scan: Scan; onOpen: (photo: Photo) 
   </li>;
 }
 
-function JournalEntryDialog({ form, plantPath, csrfToken, onExpired, onDismiss, onSaved }: SessionControls & {
+function JournalEntryDialog({ form, plantPath, onExpired, onDismiss, onSaved }: SessionControls & {
   form: JournalForm;
   plantPath: string;
   onDismiss: () => void;
@@ -201,15 +201,15 @@ function JournalEntryDialog({ form, plantPath, csrfToken, onExpired, onDismiss, 
     setSaving(true);
     try {
       if (form.kind === 'date') {
-        await request<CareLog>(`${plantPath}/notes/${encodeURIComponent(form.entry.id)}`, { method: 'PATCH', csrfToken, body: { happenedAt } });
+        await request<CareLog>(`${plantPath}/notes/${encodeURIComponent(form.entry.id)}`, { method: 'PATCH', body: { happenedAt } });
         onSaved('Đã cập nhật ngày giờ ghi chú.');
       } else if (form.kind === 'note') {
         const body = photos.length ? journalMultipart(note, happenedAt, photos) : { note, happenedAt };
-        await request<CareLog>(`${plantPath}/notes`, { method: 'POST', csrfToken, body });
+        await request<CareLog>(`${plantPath}/notes`, { method: 'POST', body });
         onSaved('Đã lưu ghi chú.');
       } else {
         const body = { activity: String(fields.get('activity') ?? ''), happenedAt, note: note || null };
-        await request<CareLog>(`${plantPath}/care-logs`, { method: 'POST', csrfToken, body });
+        await request<CareLog>(`${plantPath}/care-logs`, { method: 'POST', body });
         onSaved('Đã lưu hoạt động.');
       }
     } catch (failure) {

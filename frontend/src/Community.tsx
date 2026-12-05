@@ -15,14 +15,14 @@ import './community.css';
 type DetailTab = 'post' | 'notes' | 'diagnoses';
 const detailTabs = { post: 'Bài viết', notes: 'Nhật ký cây', diagnoses: 'Kiểm tra cây' } as const;
 
-export function Community({ csrfToken, onExpired, onNavigate }: CommunityControls & { onNavigate: (page: 'garden') => void }) {
+export function Community({ onExpired, onNavigate }: CommunityControls & { onNavigate: (page: 'garden') => void }) {
   const [mine, setMine] = useState(false);
   const feed = usePage<CommunityPost>(`/community/posts?mine=${mine}`, onExpired);
   const [selected, setSelected] = useState<{ id: string; tab: DetailTab } | null>(null);
   const [editor, setEditor] = useState<{ post?: CommunityPost } | null>(null);
   const [notice, setNotice] = useState('');
   const [detailRevision, setDetailRevision] = useState(0);
-  const controls = { csrfToken, onExpired };
+  const controls = { onExpired };
 
   function saved(post: CommunityPost) {
     setEditor(null);
@@ -74,7 +74,7 @@ function PostAuthor({ post, onEdit }: { post: CommunityPost; onEdit?: () => void
   return <header className="community-card-author"><span className="community-avatar" aria-hidden="true"><Leaf size={21} /></span><div><strong>{post.isOwner ? 'Vườn của bạn' : post.author}</strong><p><time dateTime={post.happenedAt}>{communityDateTime.format(new Date(post.happenedAt))}</time></p></div>{onEdit && <button type="button" className="community-icon-button" aria-label={`Sửa bài ${post.title}`} onClick={onEdit}><Pencil size={18} aria-hidden="true" /></button>}</header>;
 }
 
-function CommunityPostDetail({ postId, initialTab, revision, csrfToken, onExpired, onEdit, onBack, onDeleted }: CommunityControls & {
+function CommunityPostDetail({ postId, initialTab, revision, onExpired, onEdit, onBack, onDeleted }: CommunityControls & {
   postId: string; initialTab: DetailTab; revision: number; onEdit: (post: CommunityPost) => void; onBack: () => void; onDeleted: () => void;
 }) {
   const [post, setPost] = useState<CommunityPost | null>(null);
@@ -102,7 +102,7 @@ function CommunityPostDetail({ postId, initialTab, revision, csrfToken, onExpire
     setDeleting(true);
     setError('');
     try {
-      await request(`/community/posts/${postId}`, { method: 'DELETE', csrfToken });
+      await request(`/community/posts/${postId}`, { method: 'DELETE' });
       onDeleted();
     } catch (failure) {
       setError(displayError(failure, onExpired));
@@ -125,12 +125,12 @@ function CommunityPostDetail({ postId, initialTab, revision, csrfToken, onExpire
         {!post.isPublished && !post.moderationHidden && <p className="community-moderation">Cây đã tắt chia sẻ. Chỉ bạn xem được bài viết này. Bạn có thể đổi quyền chia sẻ trong hồ sơ cây.</p>}
         <CommunityPhotos photos={post.photos} />
         <div className="community-plant-summary"><Leaf size={21} aria-hidden="true" /><div><strong>{post.plant.speciesName}</strong><p>{post.plant.archived ? 'Cây đã lưu trữ' : 'Cây đang được theo dõi'}</p></div></div>
-        <div className="community-card-actions"><CommunityReactions key={`${post.id}:${post.myReaction}:${Object.values(post.reactions).join('.')}`} post={post} csrfToken={csrfToken} onExpired={onExpired} onChanged={reload} /><span className="community-meta">{post.commentCount} bình luận</span></div>
+        <div className="community-card-actions"><CommunityReactions key={`${post.id}:${post.myReaction}:${Object.values(post.reactions).join('.')}`} post={post} onExpired={onExpired} onChanged={reload} /><span className="community-meta">{post.commentCount} bình luận</span></div>
         {post.isOwner && <div className="community-owner-actions"><button type="button" className="text-button" onClick={() => onEdit(post)}><Pencil size={16} aria-hidden="true" /> Sửa bài</button><button type="button" className="text-button community-delete-action" onClick={() => setConfirmDelete(true)}><Trash2 size={16} aria-hidden="true" /> Xóa bài</button></div>}
       </article>
       {post.includeHistory && <div className="community-detail-tabs" aria-label="Nội dung cây">{(Object.keys(detailTabs) as DetailTab[]).map((key) => <button type="button" key={key} aria-pressed={activeTab === key} onClick={() => setTab(key)}>{detailTabs[key]}</button>)}</div>}
       {!post.includeHistory && <p className="community-history-privacy">{post.isOwner ? 'Nhật ký và lịch sử kiểm tra của cây đang được giữ riêng tư trong bài viết này.' : 'Chủ cây chia sẻ nội dung trong bài viết; nhật ký và lịch sử kiểm tra vẫn riêng tư.'}</p>}
-      {activeTab === 'post' && <CommunityComments postId={postId} csrfToken={csrfToken} onExpired={onExpired} onChanged={reload} readOnly={!post.isPublished} />}
+      {activeTab === 'post' && <CommunityComments postId={postId} onExpired={onExpired} onChanged={reload} readOnly={!post.isPublished} />}
       {activeTab !== 'post' && <CommunityPlantHistory key={activeTab} postId={postId} kind={activeTab} onExpired={onExpired} />}
     </>}
     {confirmDelete && <Dialog title="Xóa bài viết?" busy={deleting} onDismiss={() => setConfirmDelete(false)}><p>Ảnh, cảm xúc và bình luận của bài viết cũng sẽ bị xóa.</p><div className="form-actions"><button type="button" className="button button-secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>Giữ lại</button><button type="button" className="button button-primary" disabled={deleting} onClick={() => void remove()}>{deleting ? 'Đang xóa…' : 'Xóa bài viết'}</button></div></Dialog>}

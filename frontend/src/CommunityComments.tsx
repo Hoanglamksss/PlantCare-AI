@@ -6,7 +6,7 @@ import { ErrorNotice } from './ui';
 import { CommunityMediaPicker, CommunityPhotos } from './CommunityMedia';
 import { communityDateTime, type CommunityComment, type CommunityControls } from './communityTypes';
 
-export function CommunityComments({ postId, csrfToken, onExpired, onChanged, readOnly = false }: CommunityControls & {
+export function CommunityComments({ postId, onExpired, onChanged, readOnly = false }: CommunityControls & {
   postId: string;
   onChanged: () => void;
   readOnly?: boolean;
@@ -14,15 +14,15 @@ export function CommunityComments({ postId, csrfToken, onExpired, onChanged, rea
   const [version, setVersion] = useState(0);
   return <section className="community-comment-section" aria-labelledby="community-comments-title">
     <h2 id="community-comments-title">Cùng trao đổi</h2>
-    {!readOnly && <CommentComposer postId={postId} csrfToken={csrfToken} onExpired={onExpired} onSent={() => {
+    {!readOnly && <CommentComposer postId={postId} onExpired={onExpired} onSent={() => {
       setVersion((value) => value + 1);
       onChanged();
     }} />}
-    <CommentCollection key={version} postId={postId} csrfToken={csrfToken} onExpired={onExpired} onChanged={onChanged} depth={0} readOnly={readOnly} />
+    <CommentCollection key={version} postId={postId} onExpired={onExpired} onChanged={onChanged} depth={0} readOnly={readOnly} />
   </section>;
 }
 
-function CommentCollection({ postId, parentId, depth, csrfToken, onExpired, onChanged, onChildRemoved, readOnly }: CommunityControls & {
+function CommentCollection({ postId, parentId, depth, onExpired, onChanged, onChildRemoved, readOnly }: CommunityControls & {
   postId: string;
   parentId?: string;
   depth: number;
@@ -36,7 +36,7 @@ function CommentCollection({ postId, parentId, depth, csrfToken, onExpired, onCh
     <ErrorNotice message={error} />
     {!page && (error ? <button type="button" className="text-button" onClick={reload}>Thử tải lại</button> : <p className="muted" role="status">Đang tải bình luận…</p>)}
     {page?.items.length === 0 && <p className="muted">{parentId ? 'Chưa có phản hồi.' : 'Chưa có bình luận. Hãy bắt đầu câu chuyện về cây.'}</p>}
-    {page && <ul className="community-comment-list">{page.items.map((comment) => <CommentBranch key={comment.id} comment={comment} postId={postId} depth={depth} csrfToken={csrfToken} onExpired={onExpired} onChanged={onChanged} readOnly={readOnly} onRemoved={() => {
+    {page && <ul className="community-comment-list">{page.items.map((comment) => <CommentBranch key={comment.id} comment={comment} postId={postId} depth={depth} onExpired={onExpired} onChanged={onChanged} readOnly={readOnly} onRemoved={() => {
       reload();
       onChildRemoved?.();
       onChanged();
@@ -45,7 +45,7 @@ function CommentCollection({ postId, parentId, depth, csrfToken, onExpired, onCh
   </div>;
 }
 
-function CommentBranch({ comment, postId, depth, csrfToken, onExpired, onChanged, onRemoved, readOnly }: CommunityControls & {
+function CommentBranch({ comment, postId, depth, onExpired, onChanged, onRemoved, readOnly }: CommunityControls & {
   comment: CommunityComment;
   postId: string;
   depth: number;
@@ -68,7 +68,7 @@ function CommentBranch({ comment, postId, depth, csrfToken, onExpired, onChanged
     setBusy(true);
     setError('');
     try {
-      setLikes(await request<typeof likes>(`${path}/like`, { method: 'PUT', csrfToken, body: { liked: !likes.liked } }));
+      setLikes(await request<typeof likes>(`${path}/like`, { method: 'PUT', body: { liked: !likes.liked } }));
     } catch (failure) {
       setError(displayError(failure, onExpired));
     } finally { setBusy(false); }
@@ -79,7 +79,7 @@ function CommentBranch({ comment, postId, depth, csrfToken, onExpired, onChanged
     setBusy(true);
     setError('');
     try {
-      await request(path, { method: 'DELETE', csrfToken });
+      await request(path, { method: 'DELETE' });
       onRemoved();
     } catch (failure) {
       setError(displayError(failure, onExpired));
@@ -103,7 +103,7 @@ function CommentBranch({ comment, postId, depth, csrfToken, onExpired, onChanged
       {confirmDelete && <div className="community-delete"><span>Xóa bình luận và các phản hồi bên dưới?</span><button type="button" className="text-button" disabled={busy} onClick={() => setConfirmDelete(false)}>Giữ lại</button><button type="button" className="text-button community-delete-action" disabled={busy} onClick={() => void remove()}>{busy ? 'Đang xóa…' : 'Xóa'}</button></div>}
       <ErrorNotice message={error} />
     </article>
-    {replying && !readOnly && <CommentComposer postId={postId} parentId={comment.id} replyingTo={comment.author} csrfToken={csrfToken} onExpired={onExpired} onCancel={() => setReplying(false)} onSent={() => {
+    {replying && !readOnly && <CommentComposer postId={postId} parentId={comment.id} replyingTo={comment.author} onExpired={onExpired} onCancel={() => setReplying(false)} onSent={() => {
       setReplying(false);
       setShowReplies(true);
       setReplies((value) => value + 1);
@@ -111,12 +111,12 @@ function CommentBranch({ comment, postId, depth, csrfToken, onExpired, onChanged
       onChanged();
     }} />}
     {showReplies && <div className="community-thread" data-deep={depth >= 2}>
-      <CommentCollection key={replyVersion} postId={postId} parentId={comment.id} depth={depth + 1} csrfToken={csrfToken} onExpired={onExpired} onChanged={onChanged} readOnly={readOnly} onChildRemoved={() => setReplies((value) => Math.max(0, value - 1))} />
+      <CommentCollection key={replyVersion} postId={postId} parentId={comment.id} depth={depth + 1} onExpired={onExpired} onChanged={onChanged} readOnly={readOnly} onChildRemoved={() => setReplies((value) => Math.max(0, value - 1))} />
     </div>}
   </li>;
 }
 
-function CommentComposer({ postId, parentId, replyingTo, csrfToken, onExpired, onSent, onCancel }: CommunityControls & {
+function CommentComposer({ postId, parentId, replyingTo, onExpired, onSent, onCancel }: CommunityControls & {
   postId: string;
   parentId?: string;
   replyingTo?: string;
@@ -138,7 +138,7 @@ function CommentComposer({ postId, parentId, replyingTo, csrfToken, onExpired, o
     setBusy(true);
     setError('');
     try {
-      await request(`/community/posts/${postId}/comments`, { method: 'POST', csrfToken, body: data });
+      await request(`/community/posts/${postId}/comments`, { method: 'POST', body: data });
       setBody('');
       setPhotos([]);
       onSent();

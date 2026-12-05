@@ -46,7 +46,6 @@ export function ReminderChannels({
       if (kind === 'email') {
         await request('/reminders/preferences', {
           method: 'PUT',
-          csrfToken: session.csrfToken,
           body: {
             email: !pref.email
           }
@@ -69,7 +68,6 @@ export function ReminderChannels({
         }));
         await request('/reminders/device', {
           method: 'PUT',
-          csrfToken: session.csrfToken,
           body: {
             endpoint: sub.endpoint,
             enabled: !enabled

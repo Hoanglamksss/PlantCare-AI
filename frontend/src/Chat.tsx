@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import type { Session as SupabaseSession, SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  BookOpen, Check, Clock3, Leaf, LogOut, MessageCircle, Plus, Send, Sprout, ThumbsDown,
+  BookOpen, Check, Clock3, Leaf, MessageCircle, Plus, Send, Sprout, ThumbsDown,
   ThumbsUp, X,
 } from 'lucide-react';
 import { cropLabels, type CropCode, type Plant, type Session as PlantCareSession } from './api';
@@ -100,25 +100,17 @@ function localDate(date: string) {
   return Number.isNaN(parsed.getTime()) ? date : new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(parsed);
 }
 
-function authErrorMessage(error: unknown) {
-  const text = error instanceof Error ? error.message.toLocaleLowerCase() : '';
-  if (text.includes('invalid login credentials')) return 'Email hoặc mật khẩu Supabase chưa đúng.';
-  if (text.includes('email not confirmed')) return 'Hãy xác nhận email Supabase trước khi đăng nhập.';
-  if (text.includes('already registered')) return 'Email này đã có tài khoản Supabase. Hãy đăng nhập.';
-  return error instanceof Error && error.message ? error.message : 'Không thể xác thực với Supabase. Hãy thử lại.';
-}
-
 export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSession; onExpired: () => void; initialCrop?: CropCode }) {
   const clientState = useMemo<ClientState>(() => {
     try {
-      return { client: getSupabaseClient(session.user.id), error: '' };
+      return { client: getSupabaseClient(), error: '' };
     } catch (error) {
       return {
         client: null,
         error: error instanceof SupabaseSetupError ? error.message : 'Không thể khởi tạo kết nối Supabase.',
       };
     }
-  }, [session.user.id]);
+  }, []);
   const client = clientState.client;
   const garden = usePage<Plant>('/plants?archived=false&limit=100', onExpired);
   const historyRef = useRef<HTMLDivElement>(null);
@@ -129,14 +121,6 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
   const notifiedReminders = useRef(new Set<string>());
   const feedbackInFlight = useRef(new Set<string>());
   const scheduleInFlight = useRef(new Set<string>());
-  const [supabaseSession, setSupabaseSession] = useState<SupabaseSession | null>(null);
-  const [authLoading, setAuthLoading] = useState(Boolean(client));
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
-  const [authEmail, setAuthEmail] = useState(session.user.email);
-  const [authPassword, setAuthPassword] = useState('');
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState('');
-  const [authNotice, setAuthNotice] = useState('');
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversationTitle, setConversationTitle] = useState('');
@@ -161,50 +145,10 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
   );
   const [notificationNotice, setNotificationNotice] = useState('');
 
-  useEffect(() => {
-    if (!client) {
-      setAuthLoading(false);
-      setSupabaseSession(null);
-      return;
-    }
-    let active = true;
-    setAuthLoading(true);
-    const { data: { subscription } } = client.auth.onAuthStateChange((_event, nextSession) => {
-      if (!active) return;
-      setSupabaseSession(nextSession);
-      setAuthLoading(false);
-      if (!nextSession) {
-        setMessages([]);
-        setConversationId(null);
-        setConversationTitle('');
-        setConversations([]);
-        setReminders([]);
-        setQuestion('');
-        setPhoto(null);
-        retryPayloads.current.clear();
-      }
-    });
-    void client.auth.getSession().then(({ data, error: sessionError }) => {
-      if (!active) return;
-      if (sessionError) setAuthError('Không thể kiểm tra phiên Supabase. Hãy đăng nhập lại.');
-      setSupabaseSession(data.session);
-      setAuthLoading(false);
-    }).catch(() => {
-      if (active) {
-        setAuthError('Không thể kiểm tra phiên Supabase. Hãy thử tải lại.');
-        setAuthLoading(false);
-      }
-    });
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
-  }, [client]);
-
   useEffect(() => () => activeRequest.current?.controller.abort(), []);
 
   const refreshConversations = useCallback(async () => {
-    if (!client || !supabaseSession) return;
+    if (!client) return;
     setHistoryLoading(true);
     setHistoryError('');
     try {
@@ -214,10 +158,10 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
     } finally {
       setHistoryLoading(false);
     }
-  }, [client, supabaseSession]);
+  }, [client]);
 
   const refreshReminders = useCallback(async () => {
-    if (!client || !supabaseSession) return;
+    if (!client) return;
     setRemindersLoading(true);
     setRemindersError('');
     try {
@@ -227,13 +171,13 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
     } finally {
       setRemindersLoading(false);
     }
-  }, [client, supabaseSession]);
+  }, [client]);
 
   useEffect(() => {
-    if (!supabaseSession) return;
+    if (!client) return;
     void refreshConversations();
     void refreshReminders();
-  }, [supabaseSession, refreshConversations, refreshReminders]);
+  }, [client, refreshConversations, refreshReminders]);
 
   useEffect(() => {
     if (!historyRef.current) return;
@@ -272,41 +216,8 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
     if (active?.title) setConversationTitle(active.title);
   }, [conversationId, conversations]);
 
-  async function submitAuth(event: FormEvent) {
-    event.preventDefault();
-    if (!client || authBusy) return;
-    setAuthBusy(true);
-    setAuthError('');
-    setAuthNotice('');
-    try {
-      const email = authEmail.trim().toLocaleLowerCase();
-      const result = authMode === 'login'
-        ? await client.auth.signInWithPassword({ email, password: authPassword })
-        : await client.auth.signUp({ email, password: authPassword });
-      if (result.error) throw result.error;
-      if (authMode === 'signup' && !result.data.session) {
-        setAuthNotice('Đã gửi thư xác nhận từ Supabase. Xác nhận email rồi quay lại đăng nhập.');
-      }
-      setAuthPassword('');
-    } catch (failure) {
-      setAuthError(authErrorMessage(failure));
-    } finally {
-      setAuthBusy(false);
-    }
-  }
-
-  async function signOutSupabase() {
-    if (!client) return;
-    setAuthError('');
-    const { error: signOutError } = await client.auth.signOut();
-    if (signOutError) setAuthError('Chưa thể đăng xuất khỏi Supabase. Hãy thử lại.');
-  }
-
-  async function requireSupabaseSignIn(failure: unknown) {
-    if (!(failure instanceof ChatApiError) || failure.kind !== 'auth' || !client) return;
-    setAuthNotice(failure.message);
-    const { error: signOutError } = await client.auth.signOut();
-    if (signOutError) setAuthError('Phiên Supabase hết hạn. Hãy đăng xuất rồi đăng nhập lại.');
+  function handleAuthFailure(failure: unknown) {
+    if (failure instanceof ChatApiError && failure.kind === 'auth') onExpired();
   }
 
   function startNewConversation() {
@@ -346,7 +257,7 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
     existingUserMessageId?: string,
     failedAssistantId?: string,
   ) {
-    if (!client || !supabaseSession || busy || activeRequest.current) return;
+    if (!client || busy || activeRequest.current) return;
     const text = rawText.trim() || (selectedPhoto ? 'Hãy xem ảnh cây này và gợi ý cách chăm sóc.' : '');
     if (!text) {
       setError('Nhập câu hỏi hoặc chọn ảnh trước khi gửi.');
@@ -445,7 +356,7 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
       setMessages((current) => current.map((item) => item.id === assistantId
         ? { ...item, streaming: false, failure: failureText, retryable: true } : item));
       setError(failure instanceof ChatApiError && failure.kind === 'auth' ? failureText : '');
-      await requireSupabaseSignIn(failure);
+      handleAuthFailure(failure);
     } finally {
       window.clearTimeout(warmTimer);
       window.clearTimeout(timeoutTimer);
@@ -487,14 +398,14 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
     } catch (failure) {
       setMessages((current) => current.map((item) => item.id === message.id ? { ...item, feedbackPending: false } : item));
       setError(messageError(failure));
-      await requireSupabaseSignIn(failure);
+      handleAuthFailure(failure);
     } finally {
       feedbackInFlight.current.delete(message.id);
     }
   }
 
   async function createSchedule(plant: Plant) {
-    if (!client || !supabaseSession || scheduleInFlight.current.has(plant.id)) return;
+    if (!client || scheduleInFlight.current.has(plant.id)) return;
     scheduleInFlight.current.add(plant.id);
     setScheduleBusyPlant(plant.id);
     setScheduleNotice('');
@@ -508,7 +419,7 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
       setScheduleNotice(`Đã tạo ${result.reminders.length} nhắc việc cho ${plant.nickname}.`);
     } catch (failure) {
       setRemindersError(messageError(failure));
-      await requireSupabaseSignIn(failure);
+      handleAuthFailure(failure);
     } finally {
       scheduleInFlight.current.delete(plant.id);
       setScheduleBusyPlant('');
@@ -553,40 +464,6 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
     </section>;
   }
 
-  if (authLoading) {
-    return <section className="pc-chat" aria-labelledby="chat-title">
-      <header className="pc-chat-header"><span className="pc-chat-avatar"><Leaf aria-hidden="true" /></span><div><h1 id="chat-title">Chat AI</h1><p>Đang kiểm tra phiên Supabase…</p></div></header>
-      <div className="pc-chat-auth" role="status">Đang kiểm tra phiên đăng nhập…</div>
-        <p className="pc-chat-disclaimer">Kết quả chỉ mang tính tham khảo, bệnh nặng nên hỏi cán bộ khuyến nông.</p>
-    </section>;
-  }
-
-  if (!supabaseSession) {
-    return <section className="pc-chat" aria-labelledby="chat-title">
-      <header className="pc-chat-header"><span className="pc-chat-avatar"><Leaf aria-hidden="true" /></span><div><h1 id="chat-title">Chat AI</h1><p>Đăng nhập Supabase riêng cho chatbot</p></div></header>
-      <form className="pc-chat-auth" onSubmit={(event) => void submitAuth(event)}>
-        <p>Phiên PlantCare của bạn vẫn được giữ nguyên. Chatbot dùng đăng nhập Supabase riêng để gọi dịch vụ mới.</p>
-        <ErrorNotice message={authError} />
-        {authNotice && <p className="pc-chat-notice" role="status">{authNotice}</p>}
-        <label>Email Supabase
-          <input type="email" autoComplete="email" required value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} />
-        </label>
-        <label>Mật khẩu Supabase
-          <input type="password" autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} minLength={6} required value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} />
-        </label>
-        <button className="button button-primary" type="submit" disabled={authBusy}>
-          {authBusy ? 'Đang kết nối…' : authMode === 'login' ? 'Đăng nhập Supabase' : 'Tạo tài khoản Supabase'}
-        </button>
-        <button type="button" className="text-button" disabled={authBusy} onClick={() => {
-          setAuthMode((mode) => mode === 'login' ? 'signup' : 'login');
-          setAuthError('');
-          setAuthNotice('');
-        }}>{authMode === 'login' ? 'Chưa có tài khoản Supabase? Đăng ký' : 'Đã có tài khoản? Đăng nhập'}</button>
-      </form>
-      <p className="pc-chat-disclaimer">Kết quả chỉ mang tính tham khảo, bệnh nặng nên hỏi cán bộ khuyến nông.</p>
-    </section>;
-  }
-
   const plants = garden.page?.items ?? [];
   const groupedReminderList = reminders;
   const prompts = initialPrompts;
@@ -596,11 +473,8 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
       <span className="pc-chat-avatar" aria-hidden="true"><Leaf size={24} /></span>
       <div className="pc-chat-heading">
         <h1 id="chat-title">Trợ lý chăm sóc cây</h1>
-        <p>{supabaseSession.user.email ? `Supabase: ${supabaseSession.user.email} · ` : ''}{conversationTitle || 'Hỏi về cây hoặc gửi ảnh để được gợi ý'}</p>
+        <p>{session.user.email} · {conversationTitle || 'Hỏi về cây hoặc gửi ảnh để được gợi ý'}</p>
       </div>
-      <button type="button" className="button button-secondary pc-chat-account" onClick={() => void signOutSupabase()} aria-label="Đăng xuất Supabase">
-        <LogOut size={17} aria-hidden="true" /><span>Thoát Supabase</span>
-      </button>
     </header>
 
     <div className="pc-chat-layout">

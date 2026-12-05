@@ -1,26 +1,23 @@
-# Hợp đồng API PlantCare AI · 0.5 và phần mở rộng lịch/OTP
+# Hợp đồng API PlantCare AI · Supabase Auth
 
-React và Swagger gọi Node.js cùng origin. JSON dùng camelCase, thời gian trả về theo ISO 8601 UTC. Các đường dẫn có tiền tố `/api/v1`. [OpenAPI](../../backend/src/openapi.ts) và router trong mã nguồn là hợp đồng thực thi; việc có route trong mã chưa thay cho bằng chứng kiểm thử môi trường. Schema hiện tại gồm migration `0001`–`0017`; chưa xác nhận các migration mới trên Compose/staging ở phiên kiểm tra 05/12/2026.
+React/Vite gọi Node.js backend theo các đường dẫn `/api/v1`; JSON dùng camelCase, thời gian trả về theo ISO 8601 UTC. [OpenAPI](../../backend/src/openapi.ts) và router trong mã nguồn là hợp đồng thực thi. Migration `0018_supabase_auth.sql` chỉ thêm mapping Supabase vào tài khoản và cho phép password hash rỗng; không xóa bảng hoặc dữ liệu.
 
 ## Phiên và quyền
 
-- Đăng ký gửi email tới `POST /auth/send-verification` (tương thích `POST /auth/register/send`), sau đó xác nhận mã cùng `email`, `password` và thông tin hồ sơ tùy chọn qua `POST /auth/verify-email` (tương thích `POST /auth/register`). Tên hiển thị dài 1–80 ký tự. Mã OTP có hiệu lực 10 phút, dùng một lần; challenge chỉ dùng được khi email chưa tồn tại, nhưng phản hồi gửi mã không tiết lộ trạng thái email. Tài khoản mới được xác minh trước khi tạo. API từ chối trường ngoài schema, kể cả `role`. Đăng nhập sai dùng cùng thông báo lỗi `401` cho email không tồn tại và mật khẩu sai.
-- `POST /auth/login` đặt cookie phiên ngẫu nhiên với `HttpOnly`, `Secure` trên HTTPS, `SameSite=Lax`, `Path=/` và phạm vi host hiện tại. Server lưu bản băm của token và ngày hết hạn. Đăng xuất thu hồi phiên ở server.
-- Server kiểm tra `Origin` của yêu cầu thay đổi dữ liệu từ trình duyệt, bao gồm đăng ký và đăng nhập. Các thao tác sau đăng nhập thêm `X-CSRF-Token` từ `POST /auth/login` hoặc `GET /auth/me`. API kiểm tra token gắn với phiên. Origin phải khớp chính xác APP_ORIGIN hoặc một mục trong APP_ADDITIONAL_ORIGINS, nếu có. Local dùng ngoại lệ cookie phục vụ phát triển, staging kiểm thử hành vi qua HTTPS.
+- Supabase Auth quản lý đăng ký, đăng nhập, đăng xuất, đặt lại mật khẩu, phiên và refresh token. Frontend gửi `Authorization: Bearer <access_token>`; backend xác minh chữ ký qua Supabase JWKS, `iss`, `aud=authenticated` và `exp` trên từng request. API không nhận token cookie cũ.
+- Backend tạo/liên kết hồ sơ PostgreSQL lần đầu khi xác minh JWT. Tài khoản cũ chỉ được liên kết theo đúng email khi claim email đã xác thực; `accounts.id` nội bộ và khóa ngoại hiện có được giữ. `accounts.supabase_user_id` lưu UUID Supabase.
+- Vai trò Admin chỉ lấy từ `app_metadata.role` trong JWT đã xác minh; `user_metadata` chỉ được dùng cho thông tin hồ sơ. Route Admin kiểm tra quyền ở backend. Cấp vai trò trong Supabase Admin API, không qua form frontend.
+- Tính năng chính yêu cầu claim `email_verified` đã ký trong access token. Cấu hình Supabase Custom Access Token Hook để bổ sung claim này nếu dự án chưa phát hành nó; nếu thiếu, tài khoản vẫn có thể mở `/auth/me` và hồ sơ nhưng bị chặn ở chức năng cần xác thực.
+- API kiểm tra `Origin` chính xác cho mọi thao tác ghi từ trình duyệt. Cấu hình `APP_ORIGIN` và `APP_ADDITIONAL_ORIGINS` bằng các origin HTTPS cần dùng; không còn cookie/CSRF phiên riêng.
 - Thiếu phiên trả `401`. Gọi API Admin bằng tài khoản User trả `403`. Tài nguyên riêng sai chủ trả `404` giống trường hợp ID không tồn tại. Admin có quyền quản trị danh mục và xem số liệu tổng hợp. API áp dụng cùng quy tắc chủ sở hữu cho tài nguyên riêng.
 
 ## Điểm cuối
 
-Mật khẩu mới có độ dài từ 12 đến 128 ký tự. Đăng ký và đổi mật khẩu trả `400 PASSWORD_TOO_SHORT` hoặc `400 PASSWORD_TOO_LONG` với thông báo tiếng Việt nếu không đạt giới hạn này. Đăng nhập xác thực mật khẩu hiện có của tài khoản.
-
 | Phương thức và đường dẫn | Quyền | Phản hồi dự kiến |
 | --- | --- | --- |
-| `POST /auth/send-verification` · `POST /auth/register/send` | Công khai | `200` trả `challengeId` cho luồng đăng ký OTP; không tiết lộ email đã tồn tại |
-| `POST /auth/verify-email` · `POST /auth/register` | Công khai | Nhận thông tin tài khoản và OTP; `200` tạo tài khoản đã xác minh, `400` mã sai/hết hạn/đã dùng, `409` email bị đăng ký đồng thời |
-| `POST /auth/login` | Công khai | `200` tạo phiên khi thông tin hợp lệ |
-| `GET /auth/me` · `POST /auth/logout` | Có phiên | `200` hồ sơ tối thiểu và token CSRF, `204` thu hồi phiên |
+| Supabase Auth SDK: `signUp`, `signInWithPassword`, `signOut`, `resetPasswordForEmail` | Công khai | Supabase quản lý luồng xác thực và phiên |
+| `GET /auth/me` | Bearer access token hợp lệ | `200` thông tin tài khoản đã JIT provision; không có/không hợp lệ trả `401` |
 | `GET /profile` · `PATCH /profile` | Chính chủ | `200` trả hồ sơ, cập nhật `displayName` và `phone`. Giá trị `null` xóa trường tùy chọn |
-| `PATCH /profile/credentials` | Chính chủ | Nhận `currentPassword` và `email` hoặc `newPassword`. Trả `204`, thu hồi toàn bộ phiên. Mật khẩu hiện tại sai trả `403`, email đã dùng trả `409` |
 | `GET /profile/avatar` · `PUT /profile/avatar` · `DELETE /profile/avatar` | Chính chủ | Đọc JPEG qua đường dẫn phiên bản của hồ sơ, tải/thay ảnh qua trường multipart `image`, xóa ảnh trả `204` |
 | `GET /catalog/species` | Có phiên | `200` danh sách loài đang bật để theo dõi. Khi bổ sung chẩn đoán, luồng nhận ảnh kiểm tra riêng danh sách loài có trong cấu hình mô hình |
 | `GET /plants` · `POST /plants` | Có phiên | `200` danh sách của mình, `201` tạo cây từ `speciesCode`, `nickname`, `plantedOn` và `note` |
@@ -45,16 +42,13 @@ Mật khẩu mới có độ dài từ 12 đến 128 ký tự. Đăng ký và đ
 | `GET /community/posts/{postId}/comments` · `POST /community/posts/{postId}/comments` | Đọc theo quyền bài; ghi khi bài đang hiển thị | Phân trang từng tầng bằng `parentId`, nhận chữ hoặc tối đa bốn ảnh |
 | `PUT /community/posts/{postId}/comments/{commentId}/like` · `DELETE /community/posts/{postId}/comments/{commentId}` | Thích: thành viên; xóa: tác giả hoặc chủ bài | Nhận `{liked}`, hoặc xóa bình luận cùng toàn bộ nhánh trả lời |
 | `GET /community/posts/{postId}/notes` · `GET /community/posts/{postId}/diagnoses` | Có phiên, cả bài và cây cho phép chia sẻ lịch sử | Lịch sử/ảnh phân trang độc lập, thu hồi ngay khi tắt chia sẻ |
-| `GET /chat` | Có phiên | Tối đa 30 lượt đã lưu, trạng thái bật mô hình và `screeningEnabled` cho biết backend có cấu hình dịch vụ ảnh |
-| `POST /chat` | Có phiên và CSRF | Hỏi đáp chăm cây và cách dùng PlantCare, hiểu tiếng Việt không dấu, lỗi gõ và câu nối tiếp. Dùng requestId để gửi lại an toàn, diagnosisId để đính kèm ảnh và contextDiagnosisId để hỏi về một ảnh. Có thể trả lời, hỏi thêm hoặc từ chối ngoài phạm vi. Phản hồi có thể có interpretation khi cần xác nhận cách hiểu và origin để nhận biết nguồn trả lời |
+| `GET /chat` | Bearer JWT hợp lệ và email đã xác minh | Tối đa 30 lượt đã lưu, trạng thái bật mô hình và `screeningEnabled` cho biết backend có cấu hình dịch vụ ảnh |
+| `POST /chat` | Bearer JWT hợp lệ, email xác minh và Origin hợp lệ | Hỏi đáp chăm cây và cách dùng PlantCare, hiểu tiếng Việt không dấu, lỗi gõ và câu nối tiếp. Dùng requestId để gửi lại an toàn, diagnosisId để đính kèm ảnh và contextDiagnosisId để hỏi về một ảnh. Có thể trả lời, hỏi thêm hoặc từ chối ngoài phạm vi. Phản hồi có thể có interpretation khi cần xác nhận cách hiểu và origin để nhận biết nguồn trả lời |
 | `GET /chat/screening/{id}` | Chủ sở hữu | Trạng thái, dấu hiệu và kế hoạch theo ngày |
-| `GET /auth/email-verification` | Có phiên | Trạng thái xác minh email và cấu hình gửi mã |
-| `POST /auth/email-verification/send` | Có phiên và CSRF | Gửi mã email 6 chữ số theo hạn mức |
-| `POST /auth/email-verification/confirm` | Có phiên và CSRF | Xác minh bằng trường code |
-| `GET /admin/accounts` · `PATCH /admin/accounts/{accountId}` | Admin | Tìm tài khoản, khóa/mở bằng `{disabled}`; khóa thu hồi toàn bộ phiên |
-| `GET /admin/posts` · `PATCH /admin/posts/{postId}` | Admin | Tìm bài và ẩn/hiện bằng `{hidden}`; không xóa nội dung khi ẩn |
+| `GET /admin/accounts` · `PATCH /admin/accounts/{accountId}` | Bearer JWT với `app_metadata.role=admin` | Tìm tài khoản, khóa/mở đồng bộ Supabase/PostgreSQL bằng `{disabled}` |
+| `GET /admin/posts` · `PATCH /admin/posts/{postId}` | Bearer JWT với `app_metadata.role=admin` | Tìm bài và ẩn/hiện bằng `{hidden}`; không xóa nội dung khi ẩn |
 
-Danh sách lịch sử và nhật ký dùng `cursor` và `limit`, sắp xếp ổn định từ mới đến cũ. Swagger UI tại `/docs` ở local/staging, bật kiểm soát truy cập ở staging. Kiểm thử bằng hai phiên User và một phiên Admin. [Kịch bản Swagger](../06-kiem-thu/swagger.md) · [Chi tiết cộng đồng, ảnh và consent](cong-dong.md)
+Danh sách lịch sử và nhật ký dùng `cursor` và `limit`, sắp xếp ổn định từ mới đến cũ. Swagger UI tại `/docs` ở local/staging, bật kiểm soát truy cập ở staging. Kiểm thử bằng Bearer token từ tài khoản Supabase User và Admin riêng. [Kịch bản Swagger](../06-kiem-thu/swagger.md) · [Chi tiết cộng đồng, ảnh và consent](cong-dong.md)
 
 Ở bản local, `GET /plants` trả `{ items, nextCursor }`, mặc định lấy cây đang theo dõi. `archived=true` lấy cây đã lưu trữ. Danh sách cây và nhật ký nhận `limit` từ 1 đến 100 và mặc định 20. Nhật ký trả `isJournalNote`, `photoUrls` theo thứ tự tải lên và `photoUrl` cho ảnh đầu tiên. API `/notes` hỗ trợ cả cây đang theo dõi và đã lưu trữ. API ghi hoạt động `/care-logs` dùng cho cây đang theo dõi, với `activity` là `watering`, `fertilizing` hoặc `observation`.
 
@@ -69,7 +63,7 @@ Bản local dùng Python `visual-screening-1` để sàng lọc vùng vàng và 
 
 ## Thử lại chẩn đoán bị lỗi
 
-`POST /diagnoses/{diagnosisId}/retry` yêu cầu phiên của chủ chẩn đoán và `X-CSRF-Token`. Chỉ nhận chẩn đoán `failed` có lỗi cho phép thử lại và bản ghi ảnh ở trạng thái sẵn sàng. API áp dụng hạn mức theo tài khoản và toàn hệ thống như khi tiếp nhận ảnh mới. Nếu phát hiện kho ảnh tạm thời gián đoạn, trả `503`.
+`POST /diagnoses/{diagnosisId}/retry` yêu cầu access token Supabase của chủ chẩn đoán và Origin hợp lệ. Chỉ nhận chẩn đoán `failed` có lỗi cho phép thử lại và bản ghi ảnh ở trạng thái sẵn sàng. API áp dụng hạn mức theo tài khoản và toàn hệ thống như khi tiếp nhận ảnh mới. Nếu phát hiện kho ảnh tạm thời gián đoạn, trả `503`.
 
 Trong một giao dịch, API khóa job và chẩn đoán, kiểm tra lại trạng thái và sức chứa rồi đưa chẩn đoán về `queued`, xóa lỗi cũ, đặt số lần thử về 0, đặt thời điểm khả dụng về hiện tại và xóa lease cũ. ID chẩn đoán, ảnh đã lưu và job được dùng lại. Yêu cầu khác gặp trạng thái `queued`, `processing` hoặc `completed` sau khi khóa sẽ trả `409`. `202` trả ID, `status` và `Location` để client tiếp tục theo dõi. Nếu mất phản hồi, client gọi `GET /diagnoses/{diagnosisId}` để đồng bộ trước khi cho phép thao tác thử lại. Gửi lại yêu cầu tải ảnh bằng khóa cũ vẫn trả `200` với chẩn đoán hiện có.
 
@@ -90,12 +84,12 @@ Kèm `Retry-After` khi giới hạn có thể thử lại. Kiểm tra sức tả
 
 Nguồn: [router](../../backend/src/modules/admin/router.ts), [OpenAPI](../../backend/src/modules/admin/openapi.ts), [migration 0010](../../backend/migrations/0010_admin.sql).
 
-- Cả bốn route `/admin/accounts` và `/admin/posts` yêu cầu phiên Admin. PATCH yêu cầu CSRF; quyền Admin và phiên còn hiệu lực được kiểm tra lại trong giao dịch.
+- Cả bốn route `/admin/accounts` và `/admin/posts` yêu cầu Bearer JWT hợp lệ có `app_metadata.role=admin`. PATCH yêu cầu Origin hợp lệ; vai trò từ claim đã ký được kiểm tra lại trong giao dịch.
 - Danh sách nhận `search` tối đa 120 ký tự, `limit` 1–50 mặc định 20 và `cursor`. Tài khoản sắp UUID tăng dần, bài đăng sắp thứ tự tạo giảm dần. Trả `{items,nextCursor}`.
 - Tài khoản trả `id,email,displayName,phone,role,disabled`. Tìm theo email/tên. PATCH chỉ nhận `{disabled:boolean}`. Khóa thu hồi phiên, làm nội dung công khai của tài khoản mất quyền đọc. Không cho Admin tự khóa hoặc khóa Admin hoạt động cuối cùng (`409`). Mở lại không khôi phục phiên đã thu hồi.
 - Bài quản trị trả `id,plantId,title,note,author,email,createdAt,hidden`. Tìm theo tiêu đề/nội dung/tên/email. PATCH chỉ nhận `{hidden:boolean}`. Tác giả còn thấy trạng thái bị ẩn trong danh sách của mình; sửa bài không tự bỏ trạng thái kiểm duyệt.
 - Email/số điện thoại chỉ có ở API quản trị được cấp quyền, không đưa sang phản hồi cộng đồng. Mọi thay đổi ghi audit cùng giao dịch; log không giữ nội dung riêng trước/sau.
-- Admin ban đầu được cấp bằng [CLI bootstrap](../../backend/src/modules/admin/bootstrap.ts) cho tài khoản đã đăng ký, qua môi trường vận hành có `DATABASE_URL`. Không có tài khoản/mật khẩu quản trị mặc định hoặc API tự nâng quyền.
+- Gán quyền Admin bằng Supabase Admin API trên máy vận hành an toàn, cập nhật `app_metadata.role=admin`. Không có route tự nâng quyền hoặc tài khoản/mật khẩu quản trị mặc định; không dùng `user_metadata` để phân quyền.
 
 CRUD danh mục bệnh/hướng dẫn và dashboard vận hành vẫn là phạm vi sau; chưa có route `/admin/catalog`, `/admin/species` hoặc `/admin/operations` trong bản này.
 
@@ -113,7 +107,7 @@ Người dùng đã xác nhận triển khai lịch server. Nguồn: [router](..
 | `PATCH /notifications/{notificationId}/read` | Gửi `{}`, trả thông báo đã đọc; lặp lại giữ thời điểm đọc đầu tiên |
 | `PATCH /notifications/read-all` | Gửi `{}`, trả `{updated}` số thông báo vừa đánh dấu đọc |
 
-Các thao tác ghi yêu cầu phiên, Origin và CSRF. Tạo/sửa/xóa lịch giới hạn tần suất theo tài khoản. Không dùng các route đề xuất cũ `/care-schedules`, `/care-tasks`, `/notification-preferences` hoặc `/push-subscriptions`.
+Các thao tác ghi yêu cầu Bearer token và Origin hợp lệ. Tạo/sửa/xóa lịch giới hạn tần suất theo tài khoản. Không dùng các route đề xuất cũ `/care-schedules`, `/care-tasks`, `/notification-preferences` hoặc `/push-subscriptions`.
 
 Request tạo lịch gồm `plantId`, `activity`, `title`, `startDate`, `time`, `recurrence`, `interval`, `active`, cùng `clientId` UUID tùy chọn. PATCH nhận các trường tương tự trừ `clientId`; không cho trường lạ. `activity`: `watering|fertilizing|observation|pruning|repotting|custom`. `title` dài 1–120 ký tự, `startDate` là ngày hợp lệ `20xx-MM-DD`, `time` dạng `HH:mm`, `recurrence`: `once|daily|weekly|monthly`, `interval` từ 1 đến 365. Tối đa 500 lịch chưa xóa/tài khoản.
 
@@ -123,22 +117,16 @@ Thông báo trả `id,title,body,plantId,createdAt,readAt`; `unreadCount` tính 
 
 Các lần lặp được mở rộng qua `GET /tasks?from&to`; trạng thái theo ngày nằm trong `task_completions` với `pending`, `done` hoặc `skipped`. Đánh dấu đã đọc thông báo không hoàn thành công việc chăm sóc. Không có bảng `care_occurrences`, không tự ghi care log khi hoàn tất, và timezone vẫn cố định `Asia/Ho_Chi_Minh`. Email/Web Push cần bật theo tài khoản và cấu hình nhà cung cấp/môi trường.
 
-**OTP đăng ký và đổi email**: POST /auth/register/send nhận email, trả challengeId. POST /auth/register yêu cầu cả challengeId và code. POST /profile/credentials/email/send cần phiên, CSRF, email mới và currentPassword. PATCH /profile/credentials cần thêm challengeId và code khi đổi email. POST /chat có thể nhận plantId của cây đang theo dõi thuộc tài khoản. Xem [pipeline và quyền](pipeline-chat-va-anh.md).
-
-Các API gửi mã đăng ký, đổi email và xác minh email trong Hồ sơ trả `429 EMAIL_CODE_LIMIT` cùng header `Retry-After` tính bằng giây khi đang trong thời gian chờ hoặc vượt hạn mức. Nếu dịch vụ email báo lỗi, API trả `503 EMAIL_DELIVERY_UNAVAILABLE` và xóa yêu cầu gửi vừa thất bại.
-
 ## Nâng cấp lịch, xác thực và thông báo
 
-Các đường dẫn dưới đây có tiền tố `/api/v1`. Các thao tác ghi cần Origin hợp lệ. Các thao tác ghi sau đăng nhập cần cookie phiên và `X-CSRF-Token`. API lịch, vườn, cộng đồng, quản trị, quét và chat kiểm tra email đã xác thực ở backend. Hồ sơ và xác thực vẫn mở cho tài khoản cũ.
+Các đường dẫn dưới đây có tiền tố `/api/v1`. Mọi thao tác ghi cần Origin hợp lệ; API được bảo vệ cần access token Supabase trong header Bearer. API lịch, vườn, cộng đồng, quản trị, quét và chat kiểm tra email xác thực ở backend. Hộp thư/đặt lại mật khẩu được Supabase quản lý, không đi qua endpoint OTP riêng của PlantCare.
 
 | API | Hợp đồng |
 | --- | --- |
-| POST /auth/send-verification | Nhận email, trả challengeId. Tương thích /auth/register/send |
-| POST /auth/verify-email | Nhận email, password, challengeId, code, và thông tin hồ sơ tùy chọn. Tạo tài khoản đã xác thực. Frontend gọi /auth/login để lấy phiên. /auth/register cũ vẫn hoạt động |
-| POST /auth/password-reset/send | Nhận email, trả challengeId. Câu trả lời cho địa chỉ chưa đăng ký có cùng cấu trúc |
-| POST /auth/password-reset/confirm | Nhận email, password mới, challengeId, code. Trả 204 sau khi đổi mật khẩu và thu hồi phiên |
+| Supabase Auth SDK | Dùng `signUp`, `signInWithPassword`, `signOut`, `resetPasswordForEmail`, và cập nhật thông tin đăng nhập qua Supabase Auth |
+| GET /auth/me | Trả tài khoản PlantCare sau xác minh Bearer JWT và JIT provisioning |
 | GET /profile/stats | Số cây đang theo dõi, lần chẩn đoán, bài viết của tài khoản qua plants, diagnoses, posts |
-| DELETE /profile | Yêu cầu currentPassword và phiên hiện hành. Xóa tài khoản và dữ liệu, thu dọn ảnh qua worker. Quản trị viên cuối cùng nhận 409 |
+| DELETE /profile | Tạm trả `410 ACCOUNT_DELETION_UNAVAILABLE`; không xóa tài khoản hoặc dữ liệu |
 | GET /tasks?from=2028-02-01&to=2028-02-29 | Khoảng ngày bao gồm hai đầu, tối đa 62 ngày. Trả items gồm quy tắc, date, nickname, status. Ngày theo UTC+7 |
 | POST /tasks và PATCH hoặc DELETE /tasks/{id} | Dùng cùng cấu trúc với /schedules. Thêm note tối đa 1000 ký tự, remindBefore theo phút (0, 5, 30, 60, 1440), rotation và misting |
 | PUT /tasks/{id}/occurrences/{date} | Nhận status bằng pending, done hoặc skipped. Kiểm tra ngày thực sự thuộc quy tắc và tài khoản sở hữu cây |

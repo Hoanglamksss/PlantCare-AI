@@ -1,5 +1,5 @@
 import { ReminderChannels } from './ReminderChannels';
-import { ProfileStats,Appearance,DeleteAccount } from './ProfileExtras';
+import { ProfileStats,Appearance } from './ProfileExtras';
 import { Skeleton } from './Feedback';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -33,12 +33,10 @@ interface Props {
   onLogout: () => void;
   onExpired: () => void;
   onSaved: (profile: AccountProfile) => void;
-  onRemoved: () => void;
   onCredentialsChanged: () => void;
 }
 
-export function ProfileSettings({ session, profile, loadError, logoutError, loggingOut, onRetry, onLogout, onExpired, onSaved, onCredentialsChanged,onRemoved }: Props) {
-  const [deleting,setDeleting]=useState(false);
+export function ProfileSettings({ session, profile, loadError, logoutError, loggingOut, onRetry, onLogout, onExpired, onSaved, onCredentialsChanged }: Props) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [securityDialog, setSecurityDialog] = useState<'email' | 'password' | null>(null);
@@ -48,7 +46,6 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
   const [file, setFile] = useState<File | null>(null);
   const preview = usePhotoPreview(file);
   const picker = useRef<HTMLInputElement>(null);
-  const csrfToken = session.csrfToken;
 
   async function saveDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,7 +55,7 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
     const phone = String(fields.get('phone') ?? '').trim() || null;
     setAction('details'); setNotice(''); setError('');
     try {
-      onSaved(await request<AccountProfile>('/profile', { method: 'PATCH', csrfToken, body: { displayName, phone } }));
+      onSaved(await request<AccountProfile>('/profile', { method: 'PATCH', body: { displayName, phone } }));
       setNotice('Đã lưu thông tin hồ sơ.');
       setDetailsOpen(false);
     } catch (failure) { setError(displayError(failure, onExpired)); } finally { setAction(null); }
@@ -69,12 +66,12 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
     setAction(remove ? 'remove' : 'avatar'); setError(''); setNotice('');
     try {
       if (remove) {
-        await request('/profile/avatar', { method: 'DELETE', csrfToken });
+        await request('/profile/avatar', { method: 'DELETE' });
         if (profile) onSaved({ ...profile, avatarUrl: null });
       } else if (file) {
         const body = new FormData();
         body.set('image', file);
-        onSaved(await request<AccountProfile>('/profile/avatar', { method: 'PUT', csrfToken, body }));
+        onSaved(await request<AccountProfile>('/profile/avatar', { method: 'PUT', body }));
       }
       setFile(null);
       setNotice(remove ? 'Đã bỏ ảnh đại diện.' : 'Đã cập nhật ảnh đại diện.');
@@ -127,7 +124,7 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
           {session.user.emailVerifiedAt && <ReminderChannels session={session} onExpired={onExpired}/>}
           <Appearance/>
           <h3>Bảo mật &amp; email</h3>
-          <button type="button" className="text-button" onClick={()=>setDeleting(true)}>Xóa tài khoản</button>
+          <button type="button" className="text-button" disabled title="Chức năng xóa tài khoản đang được hoàn thiện an toàn.">Xóa tài khoản (chưa khả dụng)</button>
           <button type="button" className="profile-setting-row" onClick={() => openEditor('email')} disabled={loggingOut}>
             <span className="profile-setting-icon"><Mail size={21} aria-hidden="true" /></span>
             <span><strong>Đổi email</strong><small>Xác minh địa chỉ mới bằng mã OTP</small></span>
@@ -146,7 +143,6 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
       <ErrorNotice message={logoutError} />
       <button type="button" className="button profile-logout-button" onClick={onLogout} disabled={loggingOut || !!action}><LogOut size={18} aria-hidden="true" />{loggingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}</button>
     </div>
-    {deleting && <DeleteAccount session={session} onExpired={onExpired} close={()=>setDeleting(false)} removed={onRemoved}/>}
     {detailsOpen && profile && <Dialog title="Thông tin cá nhân" busy={!!action} onDismiss={() => setDetailsOpen(false)}>
       <div className="profile-editor">
         <ErrorNotice message={error} />
@@ -182,9 +178,9 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
         </div>
       </div>
     </Dialog>}
-    {securityDialog === 'email' && profile && <ChangeEmailDialog email={profile.email} csrfToken={csrfToken} onExpired={onExpired}
+    {securityDialog === 'email' && profile && <ChangeEmailDialog email={profile.email} onExpired={onExpired}
       onClose={() => setSecurityDialog(null)} onSaved={onCredentialsChanged} />}
-    {securityDialog === 'password' && <ChangePasswordDialog csrfToken={csrfToken} onExpired={onExpired}
+    {securityDialog === 'password' && <ChangePasswordDialog onExpired={onExpired}
       onClose={() => setSecurityDialog(null)} onSaved={onCredentialsChanged} />}
   </div>;
 }

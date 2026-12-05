@@ -7,7 +7,7 @@ import { Dialog, ErrorNotice } from './ui';
 import { CommunityMediaPicker } from './CommunityMedia';
 import { localDateTime, type CommunityControls, type CommunityPost } from './communityTypes';
 
-export function CommunityPostEditor({ post, initialPlant, csrfToken, onExpired, onDismiss, onSaved, onOpenGarden, onManageSharing }: CommunityControls & {
+export function CommunityPostEditor({ post, initialPlant, onExpired, onDismiss, onSaved, onOpenGarden, onManageSharing }: CommunityControls & {
   post?: CommunityPost;
   initialPlant?: { id: string; nickname: string };
   onDismiss: () => void;
@@ -48,7 +48,7 @@ export function CommunityPostEditor({ post, initialPlant, csrfToken, onExpired, 
       catch (failure) { setError(failure instanceof Error ? failure.message : 'Không xử lý được ảnh.'); return; }
       for (const photo of uploads) body.append('images', photo);
       const path = post ? `/community/posts/${encodeURIComponent(post.id)}` : '/community/posts';
-      const saved = await request<CommunityPost>(path, { method: post ? 'PATCH' : 'POST', csrfToken, body });
+      const saved = await request<CommunityPost>(path, { method: post ? 'PATCH' : 'POST', body });
       onSaved(saved);
     } catch (failure) {
       setError(displayError(failure, onExpired));

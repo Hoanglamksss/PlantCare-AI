@@ -18,7 +18,7 @@ Môi trường: Docker Compose local, Node.js/React/PostgreSQL/MinIO/Python, mig
 | Camera vật lý, R2/Cloudflare/VPS, tải và khôi phục backup, chất lượng AI phân bệnh | Chưa chạy/nghiệm thu | Cần thiết bị, môi trường và dữ liệu đánh giá tương ứng |
 | Mạng chậm/mất kết nối trên UI, nhập lịch cũ có mục lỗi | Chưa nghiệm thu bằng trình duyệt | Đã sửa xử lý hủy yêu cầu, giữ tiến độ nhập, `clientId` và polling; API chống trùng đạt. Cần kiểm tra UI bằng mô phỏng mạng và dữ liệu cũ riêng |
 
-Chạy lại các script từ thư mục dự án khi Compose đang hoạt động. Script cộng đồng tạo dữ liệu thử; script Admin/lịch có dọn bốn tài khoản `example.test` được đánh dấu riêng của lượt chạy. Không đưa cookie, token, mật khẩu hoặc dữ liệu khách hàng vào bằng chứng. Khi root có kết quả mới, cập nhật bảng này và [snapshot bàn giao](../02-phat-trien/trang-thai.md).
+Các kết quả phía trên là biên bản lịch sử 0.5. Smoke scripts hiện yêu cầu Supabase test access tokens qua biến môi trường và không tạo/xóa tài khoản; chúng ghi dữ liệu kiểm thử, nên chỉ chạy trên local/staging dành riêng cho test. Không chạy script trên production. Không đưa access token, secret, mật khẩu hoặc dữ liệu khách hàng vào bằng chứng. Khi root có kết quả mới, cập nhật bảng này và [snapshot bàn giao](../02-phat-trien/trang-thai.md).
 
 ## Biên bản của nhóm
 

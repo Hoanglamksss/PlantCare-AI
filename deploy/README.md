@@ -17,7 +17,7 @@ sh scripts/prepare-production.sh
 
 | File trong `.secrets/production/` | Nội dung |
 | --- | --- |
-| `postgres_password`, `csrf_secret` | Script sinh sẵn, giữ nguyên khi chạy lại |
+| `postgres_password`, `community_alias_secret` | Script sinh sẵn, giữ nguyên khi chạy lại |
 | `r2_access_key` | Access Key ID của R2 |
 | `r2_secret_key` | Secret Access Key của R2 |
 | `origin.crt` | Chứng chỉ Origin CA dạng PEM |
@@ -42,19 +42,14 @@ Script khóa lượt triển khai bằng `flock`, kiểm tra cấu hình/Nginx, 
 
 Khi đã có kho image, điền ba image kèm tag bất biến hoặc digest trong `.env.production`, rồi dùng `--pull`. Workflow mẫu [.github/workflows/containers.yml](../.github/workflows/containers.yml) build/kiểm tra/publish image trên GitHub Container Registry; chưa cấu hình SSH hoặc tự triển khai tới VPS.
 
-Đăng ký tài khoản quản trị bằng giao diện thông thường, sau đó cấp quyền từ VPS:
+Tạo/đăng ký tài khoản trong Supabase Auth. Chỉ quản trị viên vận hành được gán `app_metadata.role=admin` bằng Supabase Admin API trên máy tin cậy; không dùng `user_metadata` và không đưa secret key vào frontend. Đặt `SUPABASE_URL` và `SUPABASE_SECRET_KEY` trong môi trường backend nếu cần khóa/mở tài khoản từ trang Admin. Swagger công khai bị tắt ở production; thử Swagger bằng dữ liệu giả trên local hoặc môi trường staging riêng.
 
-```sh
-docker compose --env-file .env.production -f compose.production.yaml exec backend \
-  /usr/local/bin/plantcare-entrypoint node dist/modules/admin/bootstrap.js --email EMAIL_DA_DANG_KY
-```
-
-Đăng nhập lại và mở `https://TEN_MIEN/#admin`. Không có mật khẩu Admin mặc định. Bootstrap thu hồi các phiên cũ, chỉ cấp quyền cho tài khoản đang hoạt động. Swagger công khai bị tắt ở production; thử Swagger bằng dữ liệu giả trên local hoặc môi trường staging riêng.
+Triển khai Supabase, backend và frontend theo một cửa sổ thay đổi ngắn: đặt Supabase URL/JWKS và các origin `https://www.plantcare.io.vn`, `https://plantcare.io.vn` trước; áp dụng migration `0018_supabase_auth.sql`; sau đó phát hành backend và frontend dùng cùng Supabase project. Phiên bản cũ dùng cookie/password backend không tương thích với backend mới dùng Bearer JWT. Migration giữ dữ liệu, nhưng rollback code về hệ thống auth cũ không an toàn sau khi có tài khoản Supabase mới được tạo; nếu cần rollback, giữ migration và khôi phục chỉ sau khi đánh giá dữ liệu/tài khoản đã phát sinh.
 
 ## Kiểm tra sau khi triển khai
 
 - Kiểm tra HTTPS qua hostname Cloudflare, `/health/ready`, đăng ký/đăng nhập, Hồ sơ, quét ảnh, lịch nhắc và thêm/xóa ảnh cộng đồng bằng tài khoản thử riêng.
-- Kiểm tra cookie Secure/HttpOnly, chặn user thường truy cập API Admin, ảnh không đọc được sau thu hồi chia sẻ hoặc ẩn bài. Không dùng `curl -k` làm bằng chứng TLS hợp lệ. Origin CA được Edge tin cậy; truy cập IP VPS trực tiếp không phải luồng sử dụng của khách hàng.
+- Kiểm tra Bearer JWT hợp lệ, chặn User thường truy cập API Admin, ảnh không đọc được sau thu hồi chia sẻ hoặc ẩn bài. Không ghi token vào log. Không dùng `curl -k` làm bằng chứng TLS hợp lệ. Origin CA được Edge tin cậy; truy cập IP VPS trực tiếp không phải luồng sử dụng của khách hàng.
 - Khởi động lại từng dịch vụ và xác nhận dữ liệu còn nguyên. Theo dõi lỗi, CPU, RAM, dung lượng DB, hàng đợi ảnh và thời gian phản hồi. Đo tải staging trước khi tăng số người dùng. Giới hạn upload, bộ nhớ, connection pool và hàng đợi giảm áp lực nhưng không bảo đảm vô hạn người dùng.
 - Lịch chăm sóc dùng giờ Việt Nam UTC+7. Worker lưu nhắc việc trong PostgreSQL, poll mỗi 10 giây; mở chuông trong app để xem. Không có SMS, email hay Web Push trong bản này.
 

@@ -10,7 +10,6 @@ type ShareState = { shared: boolean; title: string | null; caption: string | nul
 type PlantShareDialogProps = {
   plantId: string;
   suggestedTitle?: string;
-  csrfToken: string;
   onExpired: () => void;
   onDismiss: () => void;
   onSaved: (shared: boolean) => void;
@@ -21,7 +20,6 @@ export function PlantShareDialog(props: PlantShareDialogProps) {
   if (mode === 'settings') return <PlantShareSettings {...props} onCompose={() => setMode('post')} />;
   return <CommunityPostEditor
     initialPlant={{ id: props.plantId, nickname: props.suggestedTitle ?? 'Cây của tôi' }}
-    csrfToken={props.csrfToken}
     onExpired={props.onExpired}
     onDismiss={props.onDismiss}
     onSaved={() => props.onSaved(true)}
@@ -30,7 +28,7 @@ export function PlantShareDialog(props: PlantShareDialogProps) {
   />;
 }
 
-function PlantShareSettings({ plantId, suggestedTitle, csrfToken, onExpired, onDismiss, onSaved, onCompose }: PlantShareDialogProps & { onCompose: () => void }) {
+function PlantShareSettings({ plantId, suggestedTitle, onExpired, onDismiss, onSaved, onCompose }: PlantShareDialogProps & { onCompose: () => void }) {
   const path = `/plants/${encodeURIComponent(plantId)}/share`;
   const [sharing, setSharing] = useState<ShareState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,7 +64,7 @@ function PlantShareSettings({ plantId, suggestedTitle, csrfToken, onExpired, onD
     setBusy(true);
     setError('');
     try {
-      const result = await request<ShareState>(path, { method: 'PUT', csrfToken, body });
+      const result = await request<ShareState>(path, { method: 'PUT', body });
       onSaved(result.shared);
     } catch (failure) {
       setError(displayError(failure, onExpired));

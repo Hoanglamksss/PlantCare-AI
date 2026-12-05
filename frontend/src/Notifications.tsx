@@ -94,11 +94,11 @@ export function NotificationInbox({ session, onExpired }: { session: Session; on
       document.removeEventListener('visibilitychange', show);
       if (lifecycle.current === controller) lifecycle.current = null;
     };
-  }, [session.user.id, session.csrfToken, refresh]);
+  }, [session.user.id, refresh]);
 
   async function readAll() {
     await run(async (signal) => {
-      await request('/notifications/read-all', { method: 'PATCH', body: {}, csrfToken: session.csrfToken, signal });
+      await request('/notifications/read-all', { method: 'PATCH', body: {}, signal });
       const loaded = await request<NotificationsPage>('/notifications?limit=20', { signal });
       if (!signal.aborted) {setPage(loaded);window.dispatchEvent(new Event("inbox-change"));}
     });
@@ -119,7 +119,7 @@ export function NotificationInbox({ session, onExpired }: { session: Session; on
 
   async function change(item:Notification,remove=false){
     await run(async signal=>{
-      await request(remove ? `/notifications/${item.id}` : `/notifications/${item.id}/read`,{method:remove?'DELETE':'PATCH',csrfToken:session.csrfToken,signal,...(!remove && {body:{}})});
+      await request(remove ? `/notifications/${item.id}` : `/notifications/${item.id}/read`,{method:remove?'DELETE':'PATCH',signal,...(!remove && {body:{}})});
       if(signal.aborted)return;
       setPage(current=>current && {...current,unreadCount:Math.max(0,current.unreadCount-(item.readAt?0:1)),items:remove?current.items.filter(n=>n.id!==item.id):current.items.map(n=>n.id===item.id?{...n,readAt:new Date().toISOString()}:n)});
       window.dispatchEvent(new Event('inbox-change'));

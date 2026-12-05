@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { nextOccurrence, latestOccurrence } from '../backend/dist/modules/schedules/recurrence.js';
 import { processDueSchedules } from '../backend/dist/modules/schedules/worker.js';
 import { currentWeather, suggestCare } from '../backend/dist/modules/schedules/suggestions.js';
-import { configuredVerificationEmail } from '../backend/dist/modules/auth/verification-email-provider.js';
+import { configuredEmail } from '../backend/dist/modules/auth/email-provider.js';
 
 const rule = { startDate: '2028-01-31', time: '07:00', recurrence: 'monthly', interval: 1 };
 const at = text => new Date(text);
@@ -66,11 +66,11 @@ describe('Nhà cung cấp giả lập', () => {
       body = JSON.parse(init.body);
       return new Response(null, { status: 202 });
     });
-    const send = configuredVerificationEmail({ OTP_EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'fixture', OTP_EMAIL_FROM: 'garden@example.test' });
-    await send({ id: randomUUID(), to: 'recipient@example.test', subject: 'Nhắc lịch', text: 'Mã thử 123456. <Cây thử>' });
+    const send = configuredEmail({ EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'fixture', EMAIL_FROM: 'garden@example.test' });
+    await send({ id: randomUUID(), to: 'recipient@example.test', subject: 'Nhắc lịch', text: 'Cần tưới cây thử. <Cây thử>' });
     assert.match(body.html, /PlantCare/);
     assert.match(body.html, /&lt;Cây thử&gt;/);
-    assert.match(body.html, />123456<\/b>/);
+    assert.match(body.html, /Cần tưới cây thử/);
     assert.deepEqual(body.to, ['recipient@example.test']);
   });
 });

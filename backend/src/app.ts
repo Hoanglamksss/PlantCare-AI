@@ -6,8 +6,7 @@ import helmet from "helmet";
 import type { Pool } from "pg";
 import type { Config } from "./config.js";
 import { HttpError, errorHandler } from "./errors.js";
-import { createEmailVerificationRouter } from "./modules/auth/email-verification.js";
-import { createAuth } from "./modules/auth/router.js";
+import { createAuth } from "./modules/auth/supabase-jwt.js";
 import { createAdminRouter } from "./modules/admin/router.js";
 import { createChatRouter } from "./modules/chat/router.js";
 import { createCommunityRouter } from "./modules/community/router.js";
@@ -31,7 +30,7 @@ function mountSwagger(app: Express): void {
   app.get("/docs/bootstrap.js", (_req, res) => {
     res.type("js").send(`SwaggerUIBundle({
       url: '/openapi.json', dom_id: '#swagger-ui', validatorUrl: null,
-      deepLinking: true, withCredentials: true, persistAuthorization: false
+      deepLinking: true, persistAuthorization: false
     });`);
   });
   app.get("/docs", (_req, res) => {
@@ -57,9 +56,9 @@ export function createApp(config: Config, pool: Pool): Express {
     next();
   });
   app.use(helmet({
-    strictTransportSecurity: config.cookieSecure,
+    strictTransportSecurity: config.httpsOnly,
     contentSecurityPolicy: {
-      directives: { upgradeInsecureRequests: config.cookieSecure ? [] : null },
+      directives: { upgradeInsecureRequests: config.httpsOnly ? [] : null },
     },
   }));
   app.use(["/api", "/health"], (_req, res, next) => {
@@ -70,14 +69,15 @@ export function createApp(config: Config, pool: Pool): Express {
   app.get("/health/live", (_req, res) => res.json({ status: "ok" }));
   app.get("/health/ready", async (_req, res) => {
     const result = await pool.query<{ ready: boolean }>(
-      `SELECT to_regclass('accounts') IS NOT NULL AND to_regclass('sessions') IS NOT NULL
+      `SELECT to_regclass('accounts') IS NOT NULL
          AND to_regclass('plant_species') IS NOT NULL AND to_regclass('user_plants') IS NOT NULL
          AND to_regclass('care_logs') IS NOT NULL AND to_regclass('diagnoses') IS NOT NULL
          AND to_regclass('care_log_photos') IS NOT NULL AND to_regclass('account_profiles') IS NOT NULL
          AND to_regclass('community_posts') IS NOT NULL AND to_regclass('care_schedules') IS NOT NULL
-         AND to_regclass('reminder_deliveries') IS NOT NULL AND to_regclass('otp_send_history') IS NOT NULL AND to_regclass('notifications') IS NOT NULL
-         AND to_regclass('chat_turns') IS NOT NULL AND to_regclass('email_verification_codes') IS NOT NULL
-         AND to_regclass('account_email_challenges') IS NOT NULL
+         AND to_regclass('reminder_deliveries') IS NOT NULL AND to_regclass('notifications') IS NOT NULL
+         AND to_regclass('chat_turns') IS NOT NULL
+         AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('accounts')
+              AND NOT attisdropped AND attname = 'supabase_user_id')
          AND (SELECT count(*) FROM pg_attribute WHERE attrelid = to_regclass('care_logs')
               AND NOT attisdropped AND attname IN ('tai_khoan_id', 'la_ghi_chu')) = 2
          AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('community_plant_posts')
@@ -94,11 +94,10 @@ export function createApp(config: Config, pool: Pool): Express {
   const uploadSlots = new PhotoUploadSlots();
   app.use("/api/v1", auth.requireOrigin, express.json({ limit: "16kb", inflate: false }));
   app.use("/api/v1/auth", auth.router);
-  app.use("/api/v1", createEmailVerificationRouter(pool, config.csrfSecret, auth.requireSession, auth.requireCsrf));
-  app.use("/api/v1", createProfileRouter(pool, photoServices, auth.requireSession, auth.requireCsrf, uploadSlots, config.csrfSecret));
+  app.use("/api/v1", createProfileRouter(pool, photoServices, auth.requireSession, auth.requireCsrf, uploadSlots));
   app.use("/api/v1", createPlantRouter(pool, auth.requireVerified, auth.requireCsrf));
-  app.use("/api/v1", createCommunityRouter(pool, auth.requireVerified, auth.requireCsrf, config.csrfSecret, photoServices, uploadSlots));
-  app.use("/api/v1", createAdminRouter(pool, auth.requireVerified, auth.requireCsrf));
+  app.use("/api/v1", createCommunityRouter(pool, auth.requireVerified, auth.requireCsrf, config.communityAliasSecret, photoServices, uploadSlots));
+  app.use("/api/v1", createAdminRouter(pool, auth.requireVerified, auth.requireCsrf, config));
   app.use("/api/v1", deliveryRouter(pool, auth.requireVerified,auth.requireCsrf));
   app.use("/api/v1", createScheduleRouter(pool, auth.requireVerified, auth.requireCsrf));
   app.use("/api/v1", createDiagnosisRouter(pool, auth.requireVerified, auth.requireCsrf, photoServices, uploadSlots));

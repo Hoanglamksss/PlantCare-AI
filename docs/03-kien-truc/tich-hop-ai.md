@@ -4,7 +4,7 @@
 
 ## Luồng ảnh đang chạy
 
-1. React gửi ảnh, loài cây và hồ sơ cây tùy chọn tới `POST /api/v1/diagnoses`. Node kiểm tra phiên, CSRF, quyền sở hữu, loài cây và giới hạn tải.
+1. React gửi ảnh, loài cây và hồ sơ cây tùy chọn tới `POST /api/v1/diagnoses`. Node xác minh Supabase Bearer JWT, Origin, quyền sở hữu, loài cây và giới hạn tải.
 2. Node gọi Python `POST /prepare` để giải mã và chuẩn hóa JPEG, loại metadata, rồi ghi vào bucket MinIO riêng. Cấu hình lưu trữ dùng giao thức S3 và có thể trỏ đến R2 khi triển khai.
 3. Trong cùng giao dịch PostgreSQL, Node tạo `diagnoses` và `diagnosis_jobs`. API trả `202` để giao diện tiếp tục đọc kết quả theo ID.
 4. Worker trong backend nhận job, tải ảnh từ kho riêng và gọi Python `POST /analyze`. Lease 45 giây giúp nhận lại công việc bị gián đoạn. Lỗi phụ thuộc tạm thời có tối đa ba lượt xử lý.

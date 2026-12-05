@@ -123,7 +123,7 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
     try {
       requestKey.current ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), (value) => value.toString(16).padStart(2, '0')).join('');
       const created = await request<Pick<Scan, 'id' | 'status'>>('/diagnoses', {
-        method: 'POST', body, csrfToken: session.csrfToken, idempotencyKey: requestKey.current,
+        method: 'POST', body, idempotencyKey: requestKey.current,
       });
       const scan = await request<Scan>(`/diagnoses/${created.id}`);
       setSelected(scan);
@@ -174,12 +174,12 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
     try {
       const base = `/diagnoses/${id}`;
       if (operation === 'delete') {
-        await request<void>(base, { method: 'DELETE', csrfToken: session.csrfToken });
+        await request<void>(base, { method: 'DELETE' });
         setSelected(null);
         setDeleting(false);
         setHistory((current) => ({ ...current, items: current.items.filter((item) => item.id !== id) }));
       } else {
-        await request(`${base}/retry`, { method: 'POST', csrfToken: session.csrfToken });
+        await request(`${base}/retry`, { method: 'POST' });
         const scan = await request<Scan>(base);
         setSelected((current) => current?.id === scan.id ? scan : current);
         setHistory((current) => ({ ...current, items: current.items.map((item) => item.id === scan.id ? scan : item) }));

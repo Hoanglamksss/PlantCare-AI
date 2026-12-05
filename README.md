@@ -6,7 +6,7 @@
 
 Ứng dụng web theo dõi cà chua, dưa leo, ớt, húng quế và bạc hà, xem dấu hiệu trên lá, trao đổi trong vườn cộng đồng và hỏi cách chăm cây tại nhà.
 
-**Trạng thái · Bản nâng cấp lịch và OTP đang nghiệm thu local.** Có hồ sơ cây, nhật ký nhiều ảnh, cộng đồng nhiều bài với bình luận ảnh/trả lời/cảm xúc, hồ sơ cá nhân và trang Admin. Lịch chăm sóc lưu trên PostgreSQL, tạo thông báo trong app theo giờ Việt Nam. Bộ sàng lọc Python dựa trên vùng vàng và đốm sẫm; mô hình nhận diện từng bệnh cần dữ liệu gán nhãn và đánh giá độc lập. [Snapshot bàn giao ngắn](docs/02-phat-trien/trang-thai.md) ghi rõ bằng chứng đã có và phần còn mở.
+**Trạng thái · Chuyển xác thực sang Supabase Auth đang được nghiệm thu.** Có hồ sơ cây, nhật ký nhiều ảnh, cộng đồng nhiều bài với bình luận ảnh/trả lời/cảm xúc, hồ sơ cá nhân và trang Admin. Lịch chăm sóc lưu trên PostgreSQL, tạo thông báo trong app theo giờ Việt Nam. Bộ sàng lọc Python dựa trên vùng vàng và đốm sẫm; mô hình nhận diện từng bệnh cần dữ liệu gán nhãn và đánh giá độc lập. [Snapshot bàn giao ngắn](docs/02-phat-trien/trang-thai.md) ghi rõ bằng chứng đã có và phần còn mở.
 
 **Giao diện.** Nền kem, xanh trầm, thẻ bo tròn và màu nhấn theo hoạt động. Menu có Home, Đặt lịch, Quét, Chat AI và Cộng đồng; Hồ sơ mở từ header, Admin chỉ hiện với tài khoản có quyền. Lịch cũ trong trình duyệt được nhập lên server bằng khóa chống trùng. [Ghi chú thiết kế](docs/05-prompt/giao-dien-18-11.md)
 
@@ -14,7 +14,7 @@
 
 ## Chạy bản local
 
-Cần Node.js 22.12 trở lên và Docker Desktop đang chạy Linux containers. Lần dựng đầu tải các image nền và biên dịch MinIO từ bản nguồn đã ghim. Từ thư mục `plantcare-ai`, chạy:
+Cần Node.js 22.12 trở lên và Docker Desktop đang chạy Linux containers. Tạo `.env` từ [.env.example](.env.example), đặt URL Supabase, publishable key frontend, và cấu hình các biến môi trường backend cần dùng. `SUPABASE_SECRET_KEY` chỉ ở backend, cần cho thao tác khóa/mở tài khoản từ Admin. Không đưa secret vào frontend hoặc Git. Lần dựng đầu tải các image nền và biên dịch MinIO từ bản nguồn đã ghim. Từ thư mục `plantcare-ai`, chạy:
 
 ```powershell
 node scripts/setup-local.mjs
@@ -22,15 +22,16 @@ docker compose up --build -d --wait
 ```
 
 - Mở [PlantCare AI](http://localhost:8080). Đăng nhập để dùng Vườn cây, Đặt lịch, Chẩn đoán, Trợ lý AI và Cộng đồng. Nút chia sẻ trong hồ sơ cây mở bài đăng có ảnh cho đúng cây đó.
-- Mở [Swagger UI](http://localhost:8080/docs) hoặc [OpenAPI JSON](http://localhost:8080/openapi.json) trên cùng địa chỉ `localhost`. Dùng phiên đăng nhập trên trình duyệt và lấy `csrfToken` từ `GET /auth/me` cho các thao tác ghi. [Các bước kiểm tra Swagger](docs/06-kiem-thu/swagger.md)
-- Chạy `node scripts/smoke-local.mjs` để kiểm tra với hai tài khoản giả trên cơ sở dữ liệu local. Lệnh tạo dữ liệu mẫu để đối chiếu phân quyền.
-- Chạy `node scripts/smoke-community.mjs` để kiểm tra bài đăng, ảnh, bình luận phân cấp, cảm xúc và thu hồi quyền. Xem các kịch bản mới cùng [biên bản kiểm thử](docs/06-kiem-thu/bien-ban.md) trước khi ghi nghiệm thu 0.5.
-- Chạy `node scripts/smoke-admin-schedules.mjs` để kiểm tra quyền quản trị, lịch và thông báo bằng tài khoản giả. Cấp quyền Admin cho tài khoản đã đăng ký bằng `docker compose exec backend /usr/local/bin/plantcare-entrypoint node dist/modules/admin/bootstrap.js --email EMAIL_DA_DANG_KY`, rồi đăng nhập lại và mở `#admin`.
+- Mở [Swagger UI](http://localhost:8080/docs) hoặc [OpenAPI JSON](http://localhost:8080/openapi.json). Dùng nút **Authorize** với access token Supabase Bearer để thử API có xác thực. [Các bước kiểm tra Swagger](docs/06-kiem-thu/swagger.md)
+- Smoke tests không tạo hoặc xóa người dùng. Tạo riêng tài khoản thử trong Supabase và lấy access token mới; đặt các biến `SUPABASE_TEST_OWNER_ACCESS_TOKEN`, `SUPABASE_TEST_VISITOR_ACCESS_TOKEN` và `SUPABASE_TEST_OUTSIDER_ACCESS_TOKEN` cho `smoke-local.mjs`/`smoke-community.mjs`. Lệnh ghi dữ liệu kiểm thử vào database, nên chỉ chạy trên local/staging dành riêng cho test.
+- Để chạy `smoke-admin-schedules.mjs`, cần thêm `SUPABASE_TEST_ADMIN_ACCESS_TOKEN` với role trong `app_metadata.role` là `admin`. Không đặt role bằng `user_metadata` hoặc công cụ frontend. Script không cấp quyền, khóa tài khoản hay xóa dữ liệu người dùng.
 - Dừng bằng `docker compose down`. Dữ liệu PostgreSQL và MinIO nằm trong Docker volumes. Tệp bí mật local được tạo trong `.secrets/` và nằm ngoài danh sách tệp Git theo dõi.
 
-## OTP và nhắc lịch
+## Supabase Auth và nhắc lịch
 
-Để đăng ký bằng email trên local, tạo tệp `.env` từ [.env.example](.env.example) nếu chưa có. Điền `OTP_EMAIL_PROVIDER=resend`, `OTP_EMAIL_FROM` và `RESEND_API_KEY` của người gửi đã cấu hình. Với Gmail, chọn `gmail` và điền bốn biến `GMAIL_*` theo [hướng dẫn Gmail API](docs/03-kien-truc/nang-cap-chat-otp.md). Các khóa chỉ được backend đọc. Sau khi đổi biến, chạy lại `docker compose up -d --build --wait`.
+Frontend dùng `VITE_SUPABASE_URL` và `VITE_SUPABASE_PUBLISHABLE_KEY`; backend dùng `SUPABASE_URL`. Cấu hình Custom Access Token Hook trong Supabase để đưa claim `email_verified` đã ký vào JWT nếu project chưa phát hành claim này. Đăng ký/đăng nhập/đổi mật khẩu/khôi phục mật khẩu được xử lý trực tiếp bằng Supabase Auth. Backend kiểm tra JWKS, issuer, audience, thời hạn và role đã xác minh. Thao tác khóa/mở Admin cần `SUPABASE_SECRET_KEY` chỉ ở Render/backend; không dùng secret/service key trong frontend. Xem [hợp đồng API và triển khai auth](docs/03-kien-truc/api.md).
+
+Gửi email nhắc lịch là tính năng riêng: cấu hình `EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_KEY` hoặc các biến Gmail nếu bật kênh email. Các khóa chỉ được backend đọc. Sau khi đổi biến, chạy lại `docker compose up -d --build --wait`.
 
 Worker trong tiến trình backend kiểm tra lịch khoảng mỗi 10 giây. Nhắc trong ứng dụng luôn bật. Người dùng có thể bật email trong Hồ sơ. Với Web Push, tạo cặp khóa VAPID P-256, lưu phần riêng dưới dạng base64url vào bí mật `WEB_PUSH_PRIVATE_KEY` và đặt `WEB_PUSH_SUBJECT` theo dạng `mailto:ops@example.test` với địa chỉ liên hệ của môi trường. Backend tự suy ra phần công khai. Bật thông báo đẩy trong Hồ sơ trên HTTPS hoặc localhost. Các trình duyệt cần hỗ trợ Service Worker, Push API và quyền thông báo.
 
@@ -44,7 +45,7 @@ Gợi ý trong lịch dùng thời tiết khu vực do người dùng chọn. C�
 | --- | --- |
 | [frontend](frontend/package.json) | React, Vite và Nginx phục vụ giao diện cùng origin với API |
 | [backend](backend/package.json) | Express/TypeScript Modular Monolith với xác thực, hồ sơ, cây, nhật ký, cộng đồng, sàng lọc ảnh, chatbot, quản trị và lịch/thông báo |
-| [Migration](docs/04-du-lieu/README.md) | `0001`–`0017`, gồm OTP, lịch theo ngày, thông báo và hàng đợi nhắc việc |
+| [Migration](docs/04-du-lieu/README.md) | `0001`–`0018`, gồm dữ liệu nghiệp vụ, OTP legacy giữ nguyên, lịch, thông báo và mapping Supabase Auth |
 | [Docker Compose](compose.yaml) | Frontend, backend, PostgreSQL, MinIO, Python nội bộ và tác vụ khởi tạo |
 
 Ảnh minh họa Trang chủ được tạo bằng công cụ tạo ảnh tích hợp. [Ảnh giàn dưa leo](frontend/src/assets/balcony-cucumber.webp) mô tả quả và lá trên giàn tre ở ban công có nắng. [Ảnh bộ ba cây chậu](frontend/src/assets/kitchen-garden.webp) mô tả ớt đỏ, húng quế và bạc hà ở ba khung ảnh liền nhau trong ánh sáng tự nhiên.

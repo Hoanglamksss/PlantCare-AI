@@ -35,7 +35,6 @@ export interface CommunityComment {
 }
 
 export interface CommunityControls {
-  csrfToken: string;
   onExpired: () => void;
 }
 
