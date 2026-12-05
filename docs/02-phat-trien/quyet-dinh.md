@@ -26,6 +26,7 @@
 | D20 | Triển khai 0.5 ngày 19/11 | Admin tìm/khóa/mở tài khoản và ẩn/hiện bài, audit cùng giao dịch. Khóa thu hồi phiên; chặn tự khóa và Admin hoạt động cuối cùng. Chưa triển khai CRUD danh mục/hướng dẫn quản trị. |
 | D21 | Sửa giao diện 0.5 ngày 19/11 | Mở hồ sơ qua `#profile`, giữ tương thích `#settings`; đồng bộ trạng thái avatar khi thay/xóa. Chỉ bỏ avatar trùng trong lời chào Trang chủ, giữ header và Hồ sơ. |
 | D22 | Người dùng xác nhận 05/12/2026 | Thay phần chatbot frontend bằng dịch vụ ngoài có Supabase Auth/SSE, nhưng giữ login PlantCare và các API/database hiện có. Chatbot dùng đăng nhập Supabase riêng. Giữ Garden/PostgreSQL; khi người dùng yêu cầu tạo lịch, mirror cây đã chọn sang Supabase theo cùng UUID rồi gọi schedule API. Không sửa backend hoặc cấu hình `CHAT_MODEL_*` cũ. |
+| D23 | Sửa lỗi điều hướng 06/12/2026 | Tài khoản chưa xác thực được mở Home ở chế độ chỉ xem; các route cần quyền vẫn đưa về Hồ sơ. Không gọi API vườn/lịch từ dashboard trước xác thực, để người dùng không bị kẹt khi hồ sơ hoặc API thống kê lỗi. |
 
 Khi duyệt hoặc sửa, ghi người duyệt, ngày, lý do thay đổi và liên kết bằng chứng ngay ở mục tương ứng.
 

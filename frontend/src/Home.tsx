@@ -36,7 +36,12 @@ export function Home({ session, profile, onExpired, onOpenPlant, onNavigate, onE
   const HeroHeading = session ? 'h2' : 'h1';
   return (
     <div className="plant-home" data-member={!!session}>
-      {session && <HomeDashboard session={session} profile={profile} onExpired={onExpired} onNavigate={onNavigate} onOpenPlant={onOpenPlant} />}
+      {session && !session.user.emailVerifiedAt && <section className="home-soft-empty home-verification-notice" aria-labelledby="home-verification-title">
+        <h3 id="home-verification-title">Xác thực email để mở khu vườn</h3>
+        <p>Bạn vẫn có thể xem trang Home. Hãy xác thực email để dùng cây, lịch chăm sóc và các tính năng dành cho tài khoản.</p>
+        <a className="button button-primary" href="#profile">Mở Hồ sơ và xác thực</a>
+      </section>}
+      {session?.user.emailVerifiedAt && <HomeDashboard session={session} profile={profile} onExpired={onExpired} onNavigate={onNavigate} onOpenPlant={onOpenPlant} />}
       <section className="plant-hero" aria-labelledby="plant-home-title">
         <div className="plant-hero-copy">
           <p className="plant-home-eyebrow"><Leaf size={17} aria-hidden="true" /> Trồng cây tại nhà</p>

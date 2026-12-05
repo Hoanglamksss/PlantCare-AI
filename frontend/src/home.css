@@ -36,6 +36,9 @@
 .home-soft-empty > svg { color: var(--green); }
 .home-soft-empty h3 { margin: 0; font-size: 1.1rem; }
 .home-soft-empty p { font-size: .85rem; color: var(--muted); line-height: 1.6; }
+.home-verification-notice { border: 1px solid var(--sun); background: var(--pale-amber); }
+.home-verification-notice h3 { color: var(--sun-text); }
+.home-verification-notice p { margin: 0; }
 .home-activity-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; }
 .home-activity-list { display: grid; gap: .65rem; }
 .home-activity { display: flex; align-items: center; gap: .85rem; width: 100%; text-decoration: none; color: var(--ink); padding: 1.05rem 1.2rem; background: var(--surface); border: 0; border-radius: 1.25rem; text-align: left; }

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { request, displayError, type Session } from './api';
+import { ApiError, request, displayError, type Session } from './api';
 import { Skeleton, Button, Card } from './Feedback';
 import { Dialog, ErrorNotice } from './ui';
 export function ProfileStats({
@@ -20,7 +20,12 @@ export function ProfileStats({
     request<NonNullable<typeof stats>>('/profile/stats', {
       signal: c.signal
     }).then(setStats).catch(e => {
-      if (!c.signal.aborted) setError(displayError(e, onExpired));
+      if (!c.signal.aborted) {
+        const message = e instanceof ApiError && e.status === 404
+          ? 'Máy chủ chưa có API thống kê hồ sơ (/api/v1/profile/stats). Hãy triển khai phiên bản backend mới nhất rồi thử lại.'
+          : displayError(e, onExpired);
+        setError(message);
+      }
     });
     return () => c.abort();
   }, [version, onExpired]);

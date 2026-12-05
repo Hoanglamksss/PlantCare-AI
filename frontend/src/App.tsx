@@ -142,7 +142,7 @@ export function App() {
   const currentProfile = profileLoad?.owner === accountId ? profileLoad : undefined;
   const profile = currentProfile?.profile;
   const controls = session && { csrfToken: session.csrfToken, onExpired: expireSession };
-  const visiblePage = session && !session.user.emailVerifiedAt ? 'profile' : session && page === 'login' ? 'profile' : page;
+  const visiblePage = session && !session.user.emailVerifiedAt && page !== 'home' ? 'profile' : session && page === 'login' ? 'profile' : page;
 
   useEffect(() => {
     if (!accountId) return;
@@ -150,7 +150,12 @@ export function App() {
     void request<AccountProfile>('/profile', { signal: controller.signal }).then((loaded) => {
       if (!controller.signal.aborted) setProfileLoad({ owner: accountId, profile: loaded });
     }).catch((failure: unknown) => {
-      if (!controller.signal.aborted) setProfileLoad({ owner: accountId, error: displayError(failure, expireSession) });
+      if (!controller.signal.aborted) {
+        const error = failure instanceof ApiError && failure.status === 404
+          ? 'Máy chủ chưa có API hồ sơ (/api/v1/profile). Hãy triển khai phiên bản backend mới nhất rồi thử tải lại.'
+          : displayError(failure, expireSession);
+        setProfileLoad({ owner: accountId, error });
+      }
     });
     return () => controller.abort();
   }, [accountId, profileVersion, expireSession]);

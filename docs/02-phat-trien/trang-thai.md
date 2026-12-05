@@ -1,6 +1,6 @@
 # Trạng thái bàn giao
 
-**05/12/2026 · Chatbot frontend mới đã được tích hợp trên nhánh `feature/new-chatbot`; build/typecheck đạt. Backend PlantCare và đăng nhập chung không đổi. Chưa có URL backend/Supabase thật nên chưa nghiệm thu luồng end-to-end.** Đọc trang này trước; chỉ mở tài liệu thuộc phần đang làm. [Lịch sử các phiên](lich-su-phien.md) · [Quyết định](quyet-dinh.md) · [Mục lục](../../README.md)
+**06/12/2026 · Đã sửa vòng lặp điều hướng tài khoản chưa xác thực: Home mở ở chế độ chỉ xem, các tính năng cần xác thực vẫn đưa về Hồ sơ. Frontend build và kiểm tra điều hướng với API mock đạt; backend deploy trả 404 vẫn cần đối chiếu.** Đọc trang này trước; chỉ mở tài liệu thuộc phần đang làm. [Lịch sử các phiên](lich-su-phien.md) · [Quyết định](quyet-dinh.md) · [Mục lục](../../README.md)
 
 ## Đã có trong mã nguồn
 
@@ -14,6 +14,8 @@
 - Chuỗi migration hiện có `0001`–`0017`, gồm OTP, inbox, lịch theo lần và hàng đợi chuyển phát. Có migration rollback cho `0014`–`0017`; chưa kiểm tra nâng cấp/rollback trên Compose ở phiên này. [Dữ liệu và ràng buộc](../04-du-lieu/README.md)
 
 ## Bằng chứng
+
+- 06/12: sửa điều kiện `visiblePage` để tài khoản chưa xác thực thoát Hồ sơ về Home; ẩn dashboard gọi API cây/lịch khi chưa xác thực. Lỗi 404 của `/profile` và `/profile/stats` giờ nêu rõ endpoint/backend cần triển khai. `npm run build` đạt; kiểm tra trình duyệt với phiên chưa xác thực và API hồ sơ mock 404 xác nhận Home mở được, banner xác thực hiện, dashboard riêng tư không gọi. Chưa xác minh request ID `76618bc9-31eb-4153-be58-a362a1ba0457` trên server deploy.
 
 - 05/12: thay UI chat cũ bằng Supabase Auth riêng, SSE streaming, lịch sử/feedback, nén ảnh và luồng mirror cây theo UUID để tạo nhắc việc. Giữ nguyên backend, migration, Garden/PostgreSQL và cấu hình model server cũ. `npm run build` đạt; không kiểm tra live vì URL/key dự án mới còn là placeholder. Thông báo trình duyệt chỉ best-effort khi trang mở; cần CORS và xác nhận RLS/schema Supabase trước khi nghiệm thu. [Thiết kế, cấu hình và checklist](../03-kien-truc/chatbot-supabase-moi.md)
 
@@ -36,10 +38,11 @@
 
 ## Bước tiếp theo
 
-1. Điền URL Render và Supabase URL/publishable key thật vào `frontend/.env.local`; xác nhận RLS cho phép mirror plant theo UUID và CORS backend cho domain frontend. Chạy checklist trong [hướng dẫn chatbot mới](../03-kien-truc/chatbot-supabase-moi.md) với tài khoản thử nghiệm. Không đưa secret/service_role vào frontend.
-2. Compose local đã chạy migration `0001`–`0017` và smoke script. Cần thử gửi/nhận OTP với hộp thư được cho phép; kiểm tra email/Web Push khi provider và thiết bị đích sẵn sàng.
-3. Nghiệm thu giao diện đăng nhập và các tab ở 360, 768, 1280 px; kiểm tra bàn phím, camera, reduced motion, mạng chậm/mất kết nối trên trình duyệt và điện thoại thật.
-4. Điền domain, VPS, R2 và Origin CA theo runbook; triển khai staging rồi nghiệm thu HTTPS, sao lưu/khôi phục và đo tải trước production. Chất lượng AI vẫn cần bộ ảnh gán nhãn và đánh giá độc lập.
+1. Deploy frontend mới và thử tài khoản chưa xác thực thật: Home mở được, còn Vườn/Lịch/Quét/Chat/Cộng đồng chuyển đến Hồ sơ. Kiểm tra API 404 trên server bằng path + request ID trong log để xác định backend có cần deploy không.
+2. Điền URL Render và Supabase URL/publishable key thật vào `frontend/.env.local`; xác nhận RLS cho phép mirror plant theo UUID và CORS backend cho domain frontend. Chạy checklist trong [hướng dẫn chatbot mới](../03-kien-truc/chatbot-supabase-moi.md) với tài khoản thử nghiệm. Không đưa secret/service_role vào frontend.
+3. Compose local đã chạy migration `0001`–`0017` và smoke script. Cần thử gửi/nhận OTP với hộp thư được cho phép; kiểm tra email/Web Push khi provider và thiết bị đích sẵn sàng.
+4. Nghiệm thu giao diện đăng nhập và các tab ở 360, 768, 1280 px; kiểm tra bàn phím, camera, reduced motion, mạng chậm/mất kết nối trên trình duyệt và điện thoại thật.
+5. Điền domain, VPS, R2 và Origin CA theo runbook; triển khai staging rồi nghiệm thu HTTPS, sao lưu/khôi phục và đo tải trước production. Chất lượng AI vẫn cần bộ ảnh gán nhãn và đánh giá độc lập.
 
 - 22/11: đã đối chiếu luồng chat và ảnh trong mã, soạn [đề xuất nâng cấp chờ duyệt](../03-kien-truc/de-xuat-nang-cap-ai.md). Cần tái hiện lỗi ảnh trên Vercel; chưa đổi mã, API hay schema.
 - 22/11: bổ sung luồng gửi ảnh, sàng lọc và hỏi tiếp ngay trong chatbot vào đề xuất chờ duyệt. Chưa triển khai.
