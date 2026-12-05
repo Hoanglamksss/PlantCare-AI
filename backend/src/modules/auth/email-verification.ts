@@ -1,3 +1,4 @@
+import { reserveEmailSend } from './send-quota.js';
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Router, type RequestHandler } from 'express';
 import type { Pool } from 'pg';
@@ -11,7 +12,6 @@ const invalidCode = () => new HttpError(400, 'EMAIL_CODE_INVALID', 'Mã sai, đ�
 export function createEmailVerificationRouter(pool: Pool, secret: string, requireSession: RequestHandler, requireCsrf: RequestHandler) {
   const router = Router();
   const sendEmail = configuredVerificationEmail();
-  const sends = new AttemptWindow(5);
   const ipSends = new AttemptWindow(20);
   const scope = [requireSession, requireCsrf];
 
@@ -30,11 +30,12 @@ export function createEmailVerificationRouter(pool: Pool, secret: string, requir
   router.post('/auth/email-verification/send', ...scope, async (req, res) => {
     if (!sendEmail) throw verificationEmailUnavailable(res.locals.requestId);
     const { id: owner, email } = req.auth!.user;
-    const cooldown = Math.max(sends.retryAfter(owner), ipSends.retryAfter(req.ip ?? 'unknown'));
+    const cooldown = ipSends.retryAfter(req.ip ?? 'unknown');
     if (cooldown) {
       throw emailCodeLimit(cooldown, 'Bạn đã gửi nhiều yêu cầu. Hãy thử lại sau.');
     }
 
+    await reserveEmailSend(pool,secret,email);
     const id = randomUUID();
     const code = String(randomInt(1_000_000)).padStart(6, '0');
     const { rowCount } = await pool.query(`
@@ -45,12 +46,12 @@ export function createEmailVerificationRouter(pool: Pool, secret: string, requir
         SET id = EXCLUDED.id, email = EXCLUDED.email, code_digest = EXCLUDED.code_digest,
           sent_at = EXCLUDED.sent_at, expires_at = EXCLUDED.expires_at, attempts = 0
         WHERE email_verification_codes.email <> EXCLUDED.email
-          OR email_verification_codes.sent_at <= clock_timestamp() - $5::int * interval '1 second'
+          OR (email_verification_codes.attempts < 5 OR email_verification_codes.expires_at <= clock_timestamp()) AND email_verification_codes.sent_at <= clock_timestamp() - $5::int * interval '1 second'
     `, [owner, id, digest(owner, id, email, code), email, emailCodeResendSeconds]);
     if (!rowCount) {
       const { rows: [account] } = await pool.query<{ verified: boolean; retry_after: number }>(`
         SELECT a.email_xac_minh_luc IS NOT NULL AS verified,
-          GREATEST(1, CEIL($3::int + EXTRACT(EPOCH FROM c.sent_at - clock_timestamp())))::int AS retry_after
+          GREATEST(1, CEIL(EXTRACT(EPOCH FROM (CASE WHEN c.attempts >= 5 THEN c.expires_at ELSE c.sent_at + $3::int * interval '1 second' END) - clock_timestamp())))::int AS retry_after
         FROM accounts a LEFT JOIN email_verification_codes c ON c.tai_khoan_id = a.id AND c.email = a.email
         WHERE a.id = $1 AND a.email = $2
       `, [owner, email, emailCodeResendSeconds]);

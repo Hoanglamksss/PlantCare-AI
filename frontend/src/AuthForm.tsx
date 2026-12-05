@@ -1,3 +1,6 @@
+import { Button } from './Feedback';
+import { PasswordReset } from './PasswordReset';
+import { OtpCode,resendLabel } from './OtpCode';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowLeft, Eye, EyeOff, Leaf, LockKeyhole, Mail, Phone, UserRound } from 'lucide-react';
@@ -14,6 +17,7 @@ export function AuthForm({ initialNotice, description, onLogin }: {
   description?: string;
   onLogin: (session: Session) => void;
 }) {
+  const [resetting,setResetting] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [challenge, setChallenge] = useState<string | null>(null);
@@ -45,7 +49,7 @@ export function AuthForm({ initialNotice, description, onLogin }: {
   }
 
   async function sendCode() {
-    const result = await request<{ challengeId: string }>('/auth/register/send', {
+    const result = await request<{ challengeId: string }>('/auth/send-verification', {
       method: 'POST', body: { email: email.trim() },
     }).catch((failure: unknown) => {
       cooldown.handleLimit(failure);
@@ -78,7 +82,7 @@ export function AuthForm({ initialNotice, description, onLogin }: {
       if (isRegister) {
         if (!challenge) { await sendCode(); return; }
         if (editingDetails) { setEditingDetails(false); return; }
-        const result = await request<{ message: string }>('/auth/register', {
+        const result = await request<{ message: string }>('/auth/verify-email', {
           method: 'POST', body: { ...credentials, challengeId: challenge, code, ...(phone.trim() && { phone: phone.trim() }), ...(displayName.trim() && { displayName: displayName.trim() }) },
         });
         setMode('login');
@@ -89,6 +93,7 @@ export function AuthForm({ initialNotice, description, onLogin }: {
         setDisplayName('');
         setShowPassword(false);
         setNotice(result.message);
+        onLogin(await request<Session>('/auth/login', { method:'POST', body:credentials }));
       } else {
         onLogin(await request<Session>('/auth/login', { method: 'POST', body: credentials }));
       }
@@ -99,6 +104,7 @@ export function AuthForm({ initialNotice, description, onLogin }: {
     }
   }
 
+  if (resetting) return <PasswordReset back={message=>{setResetting(false);setError('');setNotice(message ?? '');}}/>;
   return <div className="auth-form" data-mode={mode}>
     {!isRegister && <div className="auth-photo">
       <img src={indoorPlant} alt="Chậu trầu bà xanh trong góc nhà đầy nắng" width={1122} height={1402} fetchPriority="high" />
@@ -151,21 +157,19 @@ export function AuthForm({ initialNotice, description, onLogin }: {
           </label>
           </>}
           {verifyingEmail && <>
-            <label className="field">Mã xác minh email
-              <input name="code" autoFocus maxLength={6} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required
-                value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
-            </label>
+            <OtpCode value={code} onChange={value=>{setCode(value);setError('');}} invalid={!!error}/>
             <div className="auth-otp-actions">
-              <button type="button" className="text-button" onClick={() => { setEditingDetails(true); setError(''); setNotice(''); }}>Sửa thông tin</button>
+              <button type="button" className="text-button" onClick={() => { setEditingDetails(true); setError(''); setNotice(''); }}>Đổi email</button>
               <button type="button" className="text-button" disabled={cooldown.remaining > 0} onClick={() => void resend()}>
-                {cooldown.remaining ? `Gửi lại sau ${cooldown.remaining} giây` : 'Gửi lại mã'}
+                {resendLabel(cooldown.remaining)}
               </button>
             </div>
           </>}
           {isRegister && !challenge && cooldown.remaining > 0 && <p className="field-hint">Có thể gửi lại sau {cooldown.remaining} giây.</p>}
-          <button type="submit" className="button button-primary auth-submit" disabled={isRegister && !challenge && cooldown.remaining > 0}>{busy ? 'Đang xử lý…' : isRegister ? verifyingEmail ? 'Xác minh và tạo tài khoản' : challenge ? 'Tiếp tục xác minh' : 'Gửi mã xác minh' : 'Đăng nhập'}</button>
+          <Button type="submit" busy={busy} className="auth-submit" disabled={isRegister && !challenge && cooldown.remaining > 0}>{busy ? 'Đang xử lý…' : isRegister ? verifyingEmail ? 'Xác minh và tạo tài khoản' : challenge ? 'Tiếp tục xác minh' : 'Gửi mã xác minh' : 'Đăng nhập'}</Button>
         </fieldset>
       </form>
+      {!isRegister && <button type="button" className="text-button" disabled={busy} onClick={()=>setResetting(true)}>Quên mật khẩu?</button>}
       <div className="auth-toggle">
         <span>{isRegister ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}</span>
         <button type="button" className="text-button" disabled={busy} onClick={changeMode}>{isRegister ? 'Đăng nhập' : 'Đăng ký'}</button>

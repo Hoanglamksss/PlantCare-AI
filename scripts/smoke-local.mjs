@@ -35,7 +35,8 @@ async function signIn(credentials) {
   assert.ok(cookie?.includes('HttpOnly'), 'Cần có cookie HttpOnly');
   const { csrfToken, user } = await login.json();
   assert.ok(csrfToken && user.role === 'user');
-  assert.deepEqual(Object.keys(user).sort(), ['email', 'id', 'role']);
+  assert.deepEqual(Object.keys(user).sort(), ['email', 'emailVerifiedAt', 'id', 'role']);
+  assert.ok(Number.isFinite(Date.parse(user.emailVerifiedAt)), 'Tài khoản phải có thời điểm xác thực email hợp lệ');
   return { cookie: cookie.split(';')[0], csrfToken };
 }
 

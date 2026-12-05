@@ -36,7 +36,7 @@ export function Home({ session, profile, onExpired, onOpenPlant, onNavigate, onE
   const HeroHeading = session ? 'h2' : 'h1';
   return (
     <div className="plant-home" data-member={!!session}>
-      {session && <HomeDashboard profile={profile} onExpired={onExpired} onNavigate={onNavigate} onOpenPlant={onOpenPlant} />}
+      {session && <HomeDashboard session={session} profile={profile} onExpired={onExpired} onNavigate={onNavigate} onOpenPlant={onOpenPlant} />}
       <section className="plant-hero" aria-labelledby="plant-home-title">
         <div className="plant-hero-copy">
           <p className="plant-home-eyebrow"><Leaf size={17} aria-hidden="true" /> Trồng cây tại nhà</p>

@@ -1,20 +1,26 @@
-# Cấu trúc dữ liệu PlantCare AI · 0.5
+# Cấu trúc dữ liệu PlantCare AI · 0.5 và phần mở rộng
 
 PostgreSQL giữ tài khoản, danh mục, nhật ký, chẩn đoán và công việc nền. R2 giữ ảnh đã xử lý trong bucket riêng tư. Môi trường local dùng MinIO. Tên cột trong sơ đồ là tên dùng khi tạo schema. Hợp đồng JSON dùng tên camelCase.
 
 [Ràng buộc SQL](rang-buoc.md) · [Vòng đời dữ liệu](vong-doi-du-lieu.md) · [Hợp đồng API](../03-kien-truc/api.md)
 
-[Ảnh sơ đồ bản 0.5](../07-so-do/README.md) được dựng ngày 19/11/2026 từ metadata PostgreSQL đã áp dụng `0001`–`0011`: 24 bảng nghiệp vụ và `schema_migrations`. Có ERD tổng, cộng đồng và lịch/thông báo. Kết quả kiểm thử ghi ở [trạng thái](../02-phat-trien/trang-thai.md). [Bản nháp thiết kế cũ](du-thao/README.md) chỉ để tham khảo lịch sử.
+[Ảnh sơ đồ bản 0.5](../07-so-do/README.md) là snapshot lịch sử dựng ngày 19/11/2026 từ metadata PostgreSQL đã áp dụng `0001`–`0011`; sơ đồ chưa thể hiện phần mở rộng `0012`–`0017`. Migration mới nhất trong mã là `0017`, chưa được xác nhận đã áp dụng trên Compose/staging ở phiên kiểm tra 05/12/2026. Kết quả kiểm tra hiện tại ghi ở [trạng thái](../02-phat-trien/trang-thai.md). [Bản nháp thiết kế cũ](du-thao/README.md) chỉ để tham khảo lịch sử.
 
 Các migration bổ sung sau ERD v2 gồm [0002](../../backend/migrations/0002_community.sql) cho cộng đồng, [0003](../../backend/migrations/0003_symptom_screening.sql) cho kết quả sàng lọc, [0004](../../backend/migrations/0004_home_crops.sql) cho ba loài cây và [0005](../../backend/migrations/0005_journal_photos.sql) cho nhật ký ảnh. [0006](../../backend/migrations/0006_journal_gallery.sql) chuyển ảnh cũ từ `care_logs.anh_id` sang `care_log_photos`. Khóa ngoại ghép giữ ghi chú và từng ảnh cùng chủ, vị trí từ 0 đến 3 xác định thứ tự.
 
 [0007](../../backend/migrations/0007_community_history.sql) thêm tùy chọn chia sẻ lịch sử vào bài của cây. Lịch sử cộng đồng đọc trạng thái mới nhất từ cây, ghi chú và các lần sàng lọc đã gắn qua `diagnoses.cay_nguoi_dung_id`. [0008](../../backend/migrations/0008_profile.sql) thêm `account_profiles`, mỗi tài khoản có tối đa một hồ sơ và một ảnh đại diện cùng chủ. Bucket vẫn giữ ảnh riêng tư.
 
-| Migration 0.5 | Thay đổi |
+| Migration | Thay đổi |
 | --- | --- |
 | [0009 · Cộng đồng nhiều bài](../../backend/migrations/0009_community_posts.sql) | Sáu bảng: `community_posts`, `community_post_comments`, `community_post_reactions`, `community_comment_likes`, `community_post_photos`, `community_comment_photos`. Chuyển bài/bình luận cũ, giữ quyền tổng ở `community_plant_posts`. |
 | [0010 · Quản trị](../../backend/migrations/0010_admin.sql) | Mở rộng CHECK audit cho khóa/mở tài khoản, cấp Admin và ẩn/hiện bài; thêm chỉ mục thời gian. Không tạo mật khẩu hoặc Admin mặc định. |
 | [0011 · Lịch và thông báo](../../backend/migrations/0011_schedules.sql) | `care_schedules` và `notifications`, khóa ngoại ghép cùng chủ, chống trùng nhập local và nhắc lịch, chỉ mục đến hạn/chưa đọc. |
+| [0012 · Chat và xác minh](../../backend/migrations/0012_chat_and_email_verification.sql) | Lưu lịch sử chat, mã OTP xác minh email và thời điểm xác minh tài khoản. |
+| [0013 · OTP theo mục đích](../../backend/migrations/0013_account_email_challenges_and_chat_plants.sql) | Thêm challenge đăng ký/đổi email/khôi phục mật khẩu và cây đính kèm trong chat. |
+| [0014 · Hạn mức OTP](../../backend/migrations/0014_otp_limits.sql) | Lưu lịch sử gửi theo HMAC email để áp dụng giới hạn dùng chung giữa tiến trình. |
+| [0015 · Inbox](../../backend/migrations/0015_inbox.sql) | Thêm loại thông báo, thông báo hệ thống/chẩn đoán/cộng đồng và cho phép ảnh tách chủ khi tài khoản bị xóa. |
+| [0016 · Lịch theo lần](../../backend/migrations/0016_care_tasks.sql) | Đổi bảng vật lý thành `care_tasks`, giữ view tương thích `care_schedules`, thêm `task_completions` theo ngày. |
+| [0017 · Kênh nhắc](../../backend/migrations/0017_delivery.sql) | Thêm tùy chọn email, thiết bị Push và hàng đợi chuyển phát có retry. |
 
 ## Sơ đồ nền tảng ERD v2 rút gọn
 
@@ -153,7 +159,7 @@ erDiagram
 | Nhật ký quản trị | Ghi người thực hiện, hành động, loại và mã đối tượng, thời điểm. Cặp hành động và loại đối tượng theo danh sách cố định. `doi_tuong_id` có thể tham chiếu các danh mục khác nhau nên log vẫn tồn tại sau khi đối tượng bị xóa. Nếu xóa tài khoản Admin, đặt `nguoi_thuc_hien_id` về `NULL`. |
 | Bài cộng đồng | Nhiều bài thuộc một cây và cùng chủ qua FK ghép; một cảm xúc mỗi tài khoản/bài. `an_luc` độc lập với quyền chia sẻ tổng và sự đồng ý lịch sử. |
 | Bình luận và ảnh | Trả lời tham chiếu cùng bài qua `(parent_id,post_id)`; xóa cha xóa nhánh con. Thích duy nhất theo tài khoản/bình luận. Ảnh ghép đúng chủ, thứ tự 0–3; khi gỡ ảnh ghi `pending_delete`. |
-| Lịch và thông báo | Lịch cùng chủ cây, UTC+7 cố định; `client_id` duy nhất theo tài khoản khi có. Thông báo duy nhất `(lich_id,hen_luc)`, FK ghép giữ lịch/cây/tài khoản cùng chủ. Không có bảng occurrence ở MVP này. |
+| Lịch và thông báo | Rule cùng chủ cây, UTC+7 cố định; `client_id` duy nhất theo tài khoản khi có. Thông báo duy nhất `(lich_id,hen_luc)`, FK ghép giữ lịch/cây/tài khoản cùng chủ. `task_completions` lưu trạng thái từng ngày; không có bảng occurrence riêng. |
 
 `DIAGNOSIS_FEEDBACK` thuộc giai đoạn 2. Khi triển khai, giới hạn một phản hồi của chủ cho mỗi chẩn đoán. Việc dùng phản hồi làm nhãn huấn luyện cần kết quả thẩm định `chap_nhan` và quyền sử dụng dữ liệu tương ứng.
 
@@ -190,12 +196,33 @@ Sơ đồ trên rút gọn để đọc quan hệ. Danh sách đầy đủ cột
 
 ### Lịch đã triển khai
 
-`care_schedules` lưu chủ/cây, `client_id`, hoạt động, tiêu đề, ngày bắt đầu, giờ hẹn, `mui_gio`, loại/khoảng lặp, trạng thái bật, `den_han_luc` và thời điểm xóa mềm. Múi giờ cố định `Asia/Ho_Chi_Minh`; loại lặp gồm once/daily/weekly/monthly, khoảng lặp 1–365. CHECK buộc lịch bật có thời điểm đến hạn, lịch đã xóa phải tắt. Unique `(tai_khoan_id,client_id)` chống trùng khi chuyển dữ liệu trình duyệt.
+`care_tasks` là bảng vật lý lưu chủ/cây, `client_id`, loại việc, tiêu đề, ngày bắt đầu, giờ hẹn, `mui_gio`, loại/khoảng lặp, trạng thái bật, `den_han_luc`, `remind_before`, ghi chú và thời điểm xóa mềm. View tương thích `care_schedules` giữ tên cột cũ cho các truy vấn/consumer chưa chuyển. `start_at` và `recurrence_rule` là cột generated. Múi giờ cố định `Asia/Ho_Chi_Minh`; loại lặp gồm once/daily/weekly/monthly, khoảng lặp 1–365. Unique `(tai_khoan_id,client_id)` chống trùng khi chuyển dữ liệu trình duyệt.
 
 `notifications` lưu chủ/cây/lịch, thời điểm dự kiến, tiêu đề/nội dung và thời điểm tạo/đọc. Unique `(lich_id,hen_luc)` chống một lần nhắc bị tạo hai lần. Worker tạo thông báo và tiến lịch trong cùng giao dịch. Lưu trữ cây hoặc khóa tài khoản làm worker bỏ qua; không xóa lịch sử thông báo chỉ vì tạm dừng/xóa mềm lịch.
 
-Bản này chưa tạo `care_occurrences`, `notification_preferences` hoặc `push_subscriptions`; chưa tự sinh care log khi đánh dấu thông báo đã đọc. Các bảng đó thuộc thiết kế mở rộng trước đây, không phải schema đang triển khai. [API thực tế](../03-kien-truc/api.md)
+`task_completions(task_id,date)` lưu trạng thái `done`/`skipped` và thời điểm thao tác; xóa trạng thái mở lại công việc. API mở rộng rule thành từng ngày theo khoảng truy vấn, không lưu một hàng occurrence cho mỗi lần lặp. Kênh email và Push dùng `reminder_preferences`, `push_devices`, `reminder_deliveries`; thông báo đã đọc không được hiểu là hoàn thành chăm sóc. Không tự sinh care log khi hoàn tất. [API thực tế](../03-kien-truc/api.md)
 
 Migration 0012 thêm chat_turns (theo tài khoản, tham chiếu lượt sàng lọc có thể xóa), email_verification_codes (một mã HMAC đang theo dõi cho mỗi tài khoản) và accounts.email_xac_minh_luc.
 
 Migration 0013 thêm account_email_challenges (OTP theo mục đích, email và tài khoản khi đổi địa chỉ) và chat_turns.plant_id tham chiếu user_plants; backend kiểm tra chủ sở hữu trước khi đọc ngữ cảnh.
+
+## Lịch theo ngày và nhắc việc
+
+| Migration | Thay đổi |
+| --- | --- |
+| 0014 | Cho phép OTP đặt lại mật khẩu. otp_send_history lưu HMAC địa chỉ và thời điểm gửi để áp dụng cửa sổ 60 giây và 1 giờ. Trường xác thực tài khoản hiện hành là accounts.email_xac_minh_luc, API phiên trả emailVerifiedAt |
+| 0015 | Thêm loại thông báo và liên kết lịch/cây tùy chọn. Trigger cho tài khoản mới, kết quả chẩn đoán và bình luận mới. Ảnh chờ xóa có thể tách chủ tài khoản để worker xóa object sau khi xóa tài khoản |
+| 0016 | Chuyển bảng cũ thành care_tasks, giữ nguyên id, các khóa ngoại và lịch hiện có. View care_schedules duy trì đường đọc/ghi cũ. start_at và recurrence_rule suy ra từ quy tắc theo UTC+7. task_completions khóa chính (task_id,date), phân biệt done và skipped |
+| 0017 | reminder_preferences lưu tùy chọn email. push_devices lưu endpoint theo thiết bị. reminder_deliveries lưu từng lượt chuyển phát, lease và số lần thử. Khi xóa thông báo hoặc thiết bị, các lượt liên quan được thu hồi |
+
+### Quay lui
+
+Dùng bản sao staging để diễn tập. Sao lưu trước khi đổi phiên bản. Script down loại bỏ thông tin chỉ có trong schema mới, gồm trạng thái từng lần lặp, cài đặt nhắc và loại thông báo mới. Nhắc mặc định và lịch cũ được giữ. Các loại công việc mới chuyển về custom.
+
+Chờ worker thu dọn hết ảnh không có chủ trước khi quay lui 0015. Dừng backend/worker để ngăn ghi mới. Chạy từng tệp trong `backend/migrations/down` theo thứ tự 0017, 0016, 0015, 0014. Ví dụ với Compose local, lệnh dưới đây chạy rollback 0017. Thay tên bằng tệp của từng mốc còn lại rồi chạy ứng dụng của phiên bản đích.
+
+```powershell
+Get-Content -Raw -Encoding utf8 backend/migrations/down/0017_delivery.sql | docker compose exec -T postgres psql -U plantcare -d plantcare -v ON_ERROR_STOP=1
+```
+
+Mỗi tệp down chạy trong giao dịch và xóa đúng mục trong schema_migrations. Chỉ khởi động lại migrator của bản mới khi muốn nâng cấp trở lại.

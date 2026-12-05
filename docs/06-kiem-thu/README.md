@@ -2,6 +2,8 @@
 
 Trang này là kế hoạch; kết quả từng lượt ở [biên bản](bien-ban.md). Các smoke script local 0.5 đã có kết quả riêng, không có nghĩa toàn bộ ca tải/VPS/AI dưới đây đã chạy. Xem [kịch bản Swagger](swagger.md).
 
+[Nghiệm thu nâng cấp lịch, OTP, Hồ sơ và Thông báo](lich-va-xac-thuc.md)
+
 ## Trình tự kiểm thử
 
 | Bước | Phạm vi | Điều kiện qua bước |

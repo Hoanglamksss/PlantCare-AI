@@ -42,5 +42,6 @@ export function usePage<T>(path: string, onExpired: () => void) {
   }
 
   const reload = useCallback(() => setRevision((value) => value + 1), []);
+  useEffect(()=>{window.addEventListener("garden-refresh",reload);return()=>window.removeEventListener("garden-refresh",reload);},[reload]);
   return { page, error, loadingMore, loadMore, reload };
 }

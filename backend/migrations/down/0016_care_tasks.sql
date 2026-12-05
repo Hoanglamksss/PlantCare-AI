@@ -1,0 +1,15 @@
+BEGIN;
+DROP TABLE task_completions;
+DROP VIEW care_schedules;
+ALTER TABLE care_tasks DROP COLUMN fired,DROP COLUMN remind_before,DROP COLUMN note,DROP COLUMN start_at,DROP COLUMN recurrence_rule;
+ALTER TABLE care_tasks DROP CONSTRAINT care_tasks_type_check;
+UPDATE care_tasks SET type='custom' WHERE type IN ('rotation','misting');
+ALTER TABLE care_tasks ADD CONSTRAINT care_schedules_hoat_dong_check CHECK(type IN ('watering','fertilizing','observation','pruning','repotting','custom'));
+ALTER TABLE care_tasks RENAME COLUMN is_active TO dang_bat;
+ALTER TABLE care_tasks RENAME COLUMN type TO hoat_dong;
+ALTER TABLE care_tasks RENAME COLUMN title TO tieu_de;
+ALTER TABLE care_tasks RENAME COLUMN plant_id TO cay_nguoi_dung_id;
+ALTER TABLE care_tasks RENAME COLUMN user_id TO tai_khoan_id;
+ALTER TABLE care_tasks RENAME TO care_schedules;
+DELETE FROM schema_migrations WHERE name='0016_care_tasks.sql';
+COMMIT;

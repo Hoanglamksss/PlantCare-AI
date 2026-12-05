@@ -1,3 +1,4 @@
+import { deliverReminder } from './delivery.js';
 import type { Pool } from 'pg';
 import { latestOccurrence, nextOccurrence } from './recurrence.js';
 import { scheduleFields, scheduleLock, type ScheduleItem } from './store.js';
@@ -9,7 +10,7 @@ interface DueSchedule extends ScheduleItem {
 
 const labels: Record<ScheduleItem['activity'], string> = {
   watering: 'tưới nước', fertilizing: 'bón phân', observation: 'quan sát',
-  pruning: 'cắt tỉa', repotting: 'thay chậu', custom: 'chăm sóc',
+  pruning: 'cắt tỉa', repotting: 'thay chậu', custom: 'chăm sóc', rotation:'xoay chậu', misting:'phun sương',
 };
 
 export async function processDueSchedules(pool: Pool): Promise<number> {
@@ -30,7 +31,7 @@ export async function processDueSchedules(pool: Pool): Promise<number> {
       FROM care_schedules schedule
       JOIN accounts account ON account.id = schedule.tai_khoan_id
       JOIN user_plants plant ON plant.id = schedule.cay_nguoi_dung_id AND plant.tai_khoan_id = schedule.tai_khoan_id
-      WHERE schedule.dang_bat AND schedule.xoa_luc IS NULL AND schedule.den_han_luc <= $1
+      WHERE schedule.dang_bat AND schedule.xoa_luc IS NULL AND schedule.den_han_luc <= $1::timestamptz + schedule.remind_before * interval '1 minute'
         AND account.yeu_cau_xoa_luc IS NULL AND plant.luu_tru_luc IS NULL
       ORDER BY schedule.den_han_luc LIMIT 50 FOR UPDATE OF schedule SKIP LOCKED
     `, [now]);
@@ -44,17 +45,19 @@ export async function processDueSchedules(pool: Pool): Promise<number> {
       `, [schedule.plantId, schedule.owner]);
       if (!activeAccount || !activePlant) continue;
 
-      const scheduledAt = latestOccurrence(schedule, now);
+      const through = new Date(now.getTime()+schedule.remindBefore*60000);
+      const scheduledAt = latestOccurrence(schedule, through);
       if (scheduledAt) {
         const { rowCount } = await client.query(`
           INSERT INTO notifications (tai_khoan_id, cay_nguoi_dung_id, lich_id, hen_luc, tieu_de, noi_dung)
-          VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (lich_id, hen_luc) DO NOTHING
+          SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS (SELECT 1 FROM task_completions
+            WHERE task_id=$3 AND date=($4::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) ON CONFLICT (lich_id, hen_luc) DO NOTHING
         `, [schedule.owner, schedule.plantId, schedule.id, scheduledAt, schedule.title,
-          `Đến giờ ${labels[schedule.activity]} cho ${schedule.nickname}.`]);
+          `Lịch ${schedule.time} · ${labels[schedule.activity]} cho ${schedule.nickname}.`]);
         created += rowCount ?? 0;
       }
-      const next = schedule.recurrence === 'once' ? null : nextOccurrence(schedule, new Date(now.getTime() + 1));
-      await client.query(`UPDATE care_schedules SET den_han_luc = $2, dang_bat = ($2::timestamptz IS NOT NULL),
+      const next = schedule.recurrence === 'once' ? null : nextOccurrence(schedule, new Date(through.getTime() + 1));
+      await client.query(`UPDATE care_schedules SET den_han_luc = $2, fired=($2::timestamptz IS NULL), dang_bat = ($2::timestamptz IS NOT NULL),
         cap_nhat_luc = clock_timestamp() WHERE id = $1`, [schedule.id, next]);
     }
     await client.query('COMMIT');
@@ -77,6 +80,7 @@ export function startScheduleWorker(pool: Pool): () => Promise<void> {
     let delay = 10_000;
     try {
       const count = await processDueSchedules(pool);
+      await deliverReminder(pool);
       failureCount = 0;
       if (count >= 50) delay = 1_000;
     } catch {

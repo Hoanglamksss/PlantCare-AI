@@ -1,3 +1,4 @@
+import { OtpCode } from './OtpCode';
 import { useRef, useState, type FormEvent } from 'react';
 import { displayError, request } from './api';
 import { useEmailCodeCooldown } from './email-code';
@@ -137,10 +138,7 @@ export function ChangeEmailDialog({ email, csrfToken, onClose, onSaved, onExpire
         <CurrentPassword />
         {challengeId && <>
           <p className="notice" role="status">Mã đã gửi đến <strong>{maskEmail(nextEmail)}</strong> và có hiệu lực 10 phút.</p>
-          <label className="field">Mã xác minh email mới
-            <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required maxLength={6}
-              value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
-          </label>
+          <OtpCode value={code} onChange={setCode} disabled={busy} invalid={!!error}/>
           <div className="profile-actions">
             <button type="button" className="text-button" onClick={() => { setChallengeId(null); setCode(''); setError(''); }}>Sửa email mới</button>
             <button type="button" className="text-button" disabled={cooldown.remaining > 0} onClick={resend}>

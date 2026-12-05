@@ -1,3 +1,5 @@
+import {openPlantDetail} from './plant-transition';
+import {Skeleton} from './Feedback';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Archive, ArrowLeft, ArrowRight, CalendarDays, ChevronRight, Leaf, Pencil, Plus, RotateCcw, Share2 } from 'lucide-react';
@@ -13,21 +15,22 @@ import './garden.css';
 type SessionControls = { csrfToken: string; onExpired: () => void };
 type ScanAction = { onScanPlant: (plant: Pick<Plant, 'id' | 'speciesCode'>) => void };
 
-export function Garden({ csrfToken, onExpired, onScanPlant, initialPlantId, initialAdding = false, onBackToList }: SessionControls & ScanAction & {
+export function Garden({ csrfToken, onExpired, onScanPlant, initialPlantId, seed, initialAdding = false, onBackToList }: SessionControls & ScanAction & {
+  seed?:Plant;
   initialPlantId?: string;
   initialAdding?: boolean;
   onBackToList?: () => void;
 }) {
   const [archived, setArchived] = useState(false);
-  const [plant, setPlant] = useState<Plant | null>(null);
+  const [plant, setPlant] = useState<Plant | null>(seed ?? null);
   const [formOpen, setFormOpen] = useState(initialAdding);
-  const [openingPlant, setOpeningPlant] = useState(!!initialPlantId);
+  const [openingPlant, setOpeningPlant] = useState(!!initialPlantId && !seed);
   const [openError, setOpenError] = useState('');
 
   useEffect(() => {
     if (!initialPlantId) return;
     const controller = new AbortController();
-    setOpeningPlant(true);
+    setOpeningPlant(!seed);
     setOpenError('');
     void request<Plant>(`/plants/${encodeURIComponent(initialPlantId)}`, { signal: controller.signal }).then((selected) => {
       if (!controller.signal.aborted) {
@@ -40,9 +43,9 @@ export function Garden({ csrfToken, onExpired, onScanPlant, initialPlantId, init
       if (!controller.signal.aborted) setOpeningPlant(false);
     });
     return () => controller.abort();
-  }, [initialPlantId, onExpired]);
+  }, [initialPlantId, onExpired,seed]);
 
-  if (openingPlant) return <p className="muted" role="status">Đang mở hồ sơ cây…</p>;
+  if (openingPlant) return <Skeleton label="Đang mở hồ sơ cây…"/>;
 
   if (plant) {
     return (
@@ -77,7 +80,7 @@ export function Garden({ csrfToken, onExpired, onScanPlant, initialPlantId, init
         <button className="filter" aria-pressed={archived} onClick={() => setArchived(true)}><Archive size={15} aria-hidden="true" /> Đã lưu trữ</button>
       </div>
       <ErrorNotice message={openError} />
-      <PlantList key={String(archived)} archived={archived} onSelect={setPlant} onExpired={onExpired} />
+      <PlantList key={String(archived)} archived={archived} onSelect={value=>openPlantDetail(()=>setPlant(value))} onExpired={onExpired} />
       {formOpen && (
         <PlantForm
           csrfToken={csrfToken}
@@ -106,7 +109,7 @@ function PlantList({ archived, onSelect, onExpired }: {
       <ErrorNotice message={error} />
       {!page && (error
         ? <button className="button button-secondary" onClick={reload}>Thử lại</button>
-        : <p className="muted" role="status">Đang tải cây…</p>)}
+        : <Skeleton label="Đang tải cây…"/>)}
       {page?.items.length === 0 && (
         <div className="empty-state garden-empty">
           <span className="garden-empty-icon"><Leaf size={28} aria-hidden="true" /></span>
@@ -118,7 +121,7 @@ function PlantList({ archived, onSelect, onExpired }: {
         <div className="garden-card-grid">
           {page.items.map((plant) => (
             <button key={plant.id} className="garden-plant-card" onClick={() => onSelect(plant)}>
-              <PlantPhoto speciesCode={plant.speciesCode} className="garden-species-photo" />
+              <PlantPhoto plantId={plant.id} speciesCode={plant.speciesCode} className="garden-species-photo" />
               <span className="garden-card-copy">
                 <span className="garden-species">{plant.speciesName}</span>
                 <strong>{plant.nickname}</strong>
@@ -167,7 +170,7 @@ function PlantDetail({ plant, csrfToken, onExpired, onBack, onChanged, onScanPla
     <section className="garden-detail" aria-labelledby="garden-plant-title">
       <div className="garden-detail-intro">
         <figure className="garden-detail-photo">
-          <PlantPhoto speciesCode={plant.speciesCode} className="garden-species-photo" />
+          <PlantPhoto plantId={plant.id} speciesCode={plant.speciesCode} className="garden-species-photo" />
           <button className="garden-photo-back" aria-label="Về Cây của tôi" disabled={archiving} onClick={onBack}><ArrowLeft size={21} aria-hidden="true" /></button>
           <figcaption>Ảnh minh họa loài {plant.speciesName.toLocaleLowerCase('vi-VN')}</figcaption>
         </figure>
@@ -270,7 +273,7 @@ function PlantForm({ plant, csrfToken, onExpired, onDismiss, onSaved }: SessionC
       <ErrorNotice message={error || catalogError} />
       {!plant && !species && (catalogError
         ? <button className="button button-secondary" onClick={() => setCatalogRevision((value) => value + 1)}>Tải lại danh mục</button>
-        : <p className="muted" role="status">Đang tải danh mục cây…</p>)}
+        : <Skeleton label="Đang tải danh mục cây…"/>)}
       {!plant && species?.length === 0 && <p className="notice">Danh mục hiện chưa có loài cây để chọn.</p>}
       <form onSubmit={(event) => void save(event)}>
         <fieldset disabled={busy} className="form-stack">

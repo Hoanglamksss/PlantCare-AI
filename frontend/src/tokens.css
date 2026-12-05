@@ -1,0 +1,55 @@
+/* Bảng màu và vai trò dùng chung cho mọi màn hình. */
+
+:root {
+  --forest: #1F6B4A;
+  --mint: #A8E6CF;
+  --sky: #4FC3F7;
+  --sun: #FFC857;
+  --coral: #FF8A65;
+  --lavender: #B39DDB;
+  --cream: #F7F5EC;
+  --ink: #12261C;
+  --leaf-end: #2FA06B;
+  --on-brand: #fff;
+  --surface: #fff;
+  --shadow: #12261c;
+  --muted: #526457;
+  --border: #ced9cf;
+  --danger: #953c25;
+  --disabled: #647067;
+  --sky-text: #225d76;
+  --sun-text: #745015;
+  --ai-text: #594078;
+  --brand-fill: var(--forest);
+  --brand-end: var(--leaf-end);
+  --gradient: linear-gradient(120deg,var(--brand-fill),var(--brand-end));
+  --green: var(--forest);
+  --green-dark: var(--ink);
+  --canvas: var(--cream);
+  --sunflower: var(--sun);
+  --pale-green: color-mix(in srgb,var(--mint) 26%,var(--surface));
+  --pale-sky: color-mix(in srgb,var(--sky) 16%,var(--surface));
+  --pale-amber: color-mix(in srgb,var(--sun) 23%,var(--surface));
+  --pale-coral: color-mix(in srgb,var(--coral) 19%,var(--surface));
+  --pale-lavender: color-mix(in srgb,var(--lavender) 24%,var(--surface));
+  --motion: cubic-bezier(.2,.8,.2,1);
+  --card-radius: 22px;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --forest: #8edab1;
+  --mint: #74bb95;
+  --cream: #111e18;
+  --ink: #ebf4ec;
+  --surface: #1b2d23;
+  --muted: #b6c9bb;
+  --border: #486452;
+  --danger: #ffad96;
+  --sky-text: #9adcf7;
+  --sun-text: #ffdc8f;
+  --ai-text: #d6c1fa;
+  --brand-fill: #205c40;
+  --brand-end: #287651;
+  color-scheme: dark;
+}

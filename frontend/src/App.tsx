@@ -8,20 +8,21 @@ import { Diagnosis } from './Diagnosis';
 import { Garden } from './Garden';
 import { Home } from './Home';
 import { AccountAvatar, ProfileSettings } from './ProfileSettings';
+import { Feedback, Skeleton } from './Feedback';
 import { AuthForm } from './AuthForm';
-import { maskEmail } from './email';
+
 import { Brand, ErrorNotice } from './ui';
 import { Schedule } from './Schedule';
 import { AdminPanel } from './AdminPanel';
-import { Notifications } from './Notifications';
+import { Notifications, NotificationInbox } from './Notifications';
 
-export type Page = 'home' | 'garden' | 'schedule' | 'scan' | 'chat' | 'profile' | 'settings' | 'community' | 'login' | 'admin';
+export type Page = 'home' | 'garden' | 'schedule' | 'scan' | 'chat' | 'profile' | 'settings' | 'community' | 'login' | 'notifications' | 'admin';
 
 const navigation = [
-  { page: 'home', label: 'Vườn cây', icon: Leaf },
+  { page: 'home', label: 'Home', icon: Leaf },
   { page: 'schedule', label: 'Đặt lịch', icon: CalendarClock },
-  { page: 'scan', label: 'Chẩn đoán', icon: Camera },
-  { page: 'chat', label: 'Trợ lý AI', icon: MessageCircle },
+  { page: 'scan', label: 'Quét', icon: Camera },
+  { page: 'chat', label: 'Chat AI', icon: MessageCircle },
   { page: 'community', label: 'Cộng đồng', icon: UsersRound },
 ] as const;
 
@@ -39,10 +40,11 @@ const privatePageDescriptions: Partial<Record<Page, string>> = {
 function readRoute() {
   const [hash, query] = window.location.hash.slice(1).split('?', 2);
   const params = new URLSearchParams(query);
-  const page: Page = hash === 'settings' ? 'profile' : hash === 'garden' || hash === 'login' || hash === 'profile' || hash === 'admin' ? hash : navigation.find((entry) => entry.page === hash)?.page ?? 'home';
+  const page: Page = hash === 'settings' ? 'profile' : hash === 'garden' || hash === 'login' || hash === 'profile' || hash === 'admin' || hash === 'notifications' ? hash : navigation.find((entry) => entry.page === hash)?.page ?? 'home';
   const plantId = params.get('plant');
   const crop = params.get('crop');
   return { page, crop: isCropCode(crop) ? crop : undefined,
+    suggestion:params.get('suggestion')?.slice(0,1000),
     adding: params.get('add') === 'true',
     plantId: plantId && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(plantId) ? plantId : undefined };
 }
@@ -63,6 +65,7 @@ export function App() {
   const [profileLoad, setProfileLoad] = useState<{ owner: string; profile?: AccountProfile; error?: string }>();
   const [profileVersion, setProfileVersion] = useState(0);
   const main = useRef<HTMLElement>(null);
+  const [openedPlant,setOpenedPlant]=useState<{owner:string;plant:Plant}>();
   const lastPage = useRef(page);
   const session = auth.status === 'authenticated' ? auth.session : undefined;
   const latestSession = useRef(session);
@@ -124,7 +127,7 @@ export function App() {
     setLogoutError('');
     try {
       await request('/auth/logout', { method: 'POST', csrfToken: session.csrfToken });
-      setProfileLoad(undefined);
+      setProfileLoad(undefined);setOpenedPlant(undefined);
       setAuth({ status: 'guest' });
       navigate('home');
     } catch (error) {
@@ -139,7 +142,7 @@ export function App() {
   const currentProfile = profileLoad?.owner === accountId ? profileLoad : undefined;
   const profile = currentProfile?.profile;
   const controls = session && { csrfToken: session.csrfToken, onExpired: expireSession };
-  const visiblePage = session && page === 'login' ? 'profile' : page;
+  const visiblePage = session && !session.user.emailVerifiedAt ? 'profile' : session && page === 'login' ? 'profile' : page;
 
   useEffect(() => {
     if (!accountId) return;
@@ -152,21 +155,28 @@ export function App() {
     return () => controller.abort();
   }, [accountId, profileVersion, expireSession]);
 
+  useEffect(() => {
+    const reload = () => setCheckVersion(v=>v+1);
+    window.addEventListener('email-verified',reload);
+    return () => window.removeEventListener('email-verified',reload);
+  },[]);
+
   function renderPage() {
     if (visiblePage === 'home') return <Home key={accountId ?? 'guest'} session={session} profile={profile} onExpired={expireSession}
-      onNavigate={navigate} onOpenPlant={(plant) => navigate('garden', new URLSearchParams({ plant: plant.id }))} onExploreCrop={exploreCrop} />;
+      onNavigate={navigate} onOpenPlant={(plant) => {if(session)setOpenedPlant({owner:session.user.id,plant});navigate('garden', new URLSearchParams({ plant: plant.id }));}} onExploreCrop={exploreCrop} />;
     if (controls && session) {
+      if (visiblePage === 'notifications') return <NotificationInbox session={session} onExpired={expireSession}/>;
       if (visiblePage === 'admin') return session.user.role === 'admin'
         ? <AdminPanel key={session.user.id} session={session} onExpired={expireSession} />
         : <section className="empty-state"><h1>Giới hạn truy cập</h1><p className="muted">Trang quản trị dành cho tài khoản Admin.</p><a className="button button-primary" href="#home">Về vườn cây</a></section>;
       if (visiblePage === 'garden') return <Garden key={`${session.user.id}:${route.plantId ?? ''}:${route.adding}`} {...controls}
-        initialPlantId={route.plantId} initialAdding={route.adding} onBackToList={() => navigate('garden')} onScanPlant={scanPlant} />;
-      if (visiblePage === 'schedule') return <Schedule key={session.user.id} session={session} onExpired={expireSession} />;
+        seed={openedPlant?.owner===session.user.id && openedPlant.plant.id===route.plantId ? openedPlant.plant:undefined} initialPlantId={route.plantId} initialAdding={route.adding} onBackToList={() => navigate('garden')} onScanPlant={scanPlant} />;
+      if (visiblePage === 'schedule') return <Schedule key={session.user.id+String(route.adding)+String(route.suggestion)} initialPlant={route.plantId} suggestion={route.suggestion} adding={route.adding} session={session} onExpired={expireSession} />;
       if (visiblePage === 'scan') return <Diagnosis key={`${session.user.id}:${route.plantId ?? ''}:${route.crop ?? ''}`} session={session} onExpired={expireSession} initialPlantId={route.plantId} initialCrop={route.crop} />;
       if (visiblePage === 'chat') return <Chat key={`${session.user.id}:${route.crop ?? ''}`} session={session} onExpired={expireSession} initialCrop={route.crop} />;
       if (visiblePage === 'community') return <Community key={session.user.id} {...controls} onNavigate={navigate} />;
       return <ProfileSettings key={session.user.id} session={session} profile={profile} loadError={currentProfile?.error} logoutError={logoutError}
-        loggingOut={loggingOut} onLogout={() => void logout(session)} onExpired={expireSession} onRetry={() => {
+        onRemoved={()=>{setAuth({status:'guest',notice:'Đã xóa tài khoản.'});setProfileLoad(undefined);navigate('login');}} loggingOut={loggingOut} onLogout={() => void logout(session)} onExpired={expireSession} onRetry={() => {
           setProfileLoad(undefined);
           setProfileVersion((version) => version + 1);
         }} onSaved={(saved) => setProfileLoad({ owner: session.user.id, profile: saved })} onCredentialsChanged={() => {
@@ -185,7 +195,7 @@ export function App() {
               if (readRoute().page === 'login') navigate('home');
             }} />
           )}
-          {auth.status === 'loading' && <p role="status">Đang kiểm tra phiên đăng nhập…</p>}
+          {auth.status === 'loading' && <Skeleton label="Đang kiểm tra phiên đăng nhập…" />}
           {auth.status === 'error' && (
             <div className="auth-status">
               <h1>Chưa kết nối được</h1>
@@ -201,35 +211,39 @@ export function App() {
     );
   }
 
+  const showNavigation = (visiblePage === 'home' || !!session) && (visiblePage === 'garden' || navigation.some(item => item.page === visiblePage));
+  const title = visiblePage === 'home' || visiblePage === 'garden' ? 'Vườn cây' : navigation.find(item => item.page === visiblePage)?.label ?? (visiblePage === 'notifications' ? 'Thông báo' : visiblePage === 'admin' ? 'Quản trị' : 'Hồ sơ');
   return (
-    <div className="app-shell" data-page={visiblePage} data-auth={session ? 'member' : 'guest'} data-mode={!session && visiblePage !== 'home' ? 'auth' : 'app'}>
+    <div className="app-shell" data-navigation={showNavigation} data-page={visiblePage} data-auth={session ? 'member' : 'guest'} data-mode={!session && visiblePage !== 'home' ? 'auth' : 'app'}>
+      <Feedback />
       <button type="button" className="skip-link" onClick={() => main.current?.focus()}>Đến nội dung chính</button>
       <header className="site-header">
         <div className="header-inner">
           <a className="brand-link" href="#home" aria-label="PlantCare AI · Trang chủ"><Brand /></a>
-          <Navigation page={visiblePage} />
+          {!showNavigation && session && <a className="text-button" href="#home">Trang chủ</a>}
+          <strong className="tab-title">{title}</strong>
           {session ? (
             <div className="header-account">
-              <Notifications key={session.user.id} session={session} onExpired={expireSession} />
+              {session.user.emailVerifiedAt && <Notifications key={session.user.id} session={session} onExpired={expireSession} />}
               <a className="account-link" href="#profile" aria-label="Hồ sơ cá nhân">
                 <AccountAvatar url={profile?.avatarUrl} />
-                <span>{profile?.displayName ?? maskEmail(session.user.email)}</span>
+
               </a>
               {session.user.role === 'admin' && <a className="header-admin-link" href="#admin" aria-label="Mở trang quản trị"><ShieldCheck size={21} aria-hidden="true" /></a>}
             </div>
           ) : <a className="button button-primary header-login" href="#login"><LogIn size={17} aria-hidden="true" /> Đăng nhập</a>}
         </div>
       </header>
-      <main ref={main} tabIndex={-1} className={visiblePage === 'home' ? 'home-main' : 'main-container'}>{renderPage()}</main>
-      <Navigation page={visiblePage} mobile />
+      <main key={visiblePage} ref={main} tabIndex={-1} className={visiblePage === 'home' ? 'home-main' : 'main-container'}>{renderPage()}</main>
+      {showNavigation && <Navigation page={visiblePage} />}
     </div>
   );
 }
 
-function Navigation({ page, mobile = false }: { page: Page; mobile?: boolean }) {
-  return <nav className={mobile ? 'mobile-nav' : 'desktop-nav'} aria-label="Điều hướng chính">
+function Navigation({ page }: { page: Page }) {
+  return <nav className="app-navigation" aria-label="Điều hướng chính">
     {navigation.map(({ page: destination, label, icon: Icon }) => (
-      <a key={destination} href={`#${destination}`} aria-current={page === destination || (destination === 'home' && page === 'garden') ? 'page' : undefined}>
+      <a data-tab={destination} key={destination} href={`#${destination}`} aria-current={page === destination || (destination === 'home' && page === 'garden') ? 'page' : undefined}>
         <span className="nav-icon"><Icon size={19} strokeWidth={1.8} aria-hidden="true" /></span><span>{label}</span>
       </a>
     ))}

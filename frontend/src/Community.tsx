@@ -1,3 +1,4 @@
+import { Skeleton } from './Feedback';
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, Leaf, MessageCircle, Pencil, Plus, Sprout, Trash2 } from 'lucide-react';
 import { displayError, request } from './api';
@@ -48,7 +49,7 @@ export function Community({ csrfToken, onExpired, onNavigate }: CommunityControl
       <button type="button" className="community-compose-prompt" onClick={() => { setNotice(''); setEditor({}); }}><span className="community-avatar" aria-hidden="true"><Sprout size={23} /></span><span>Hôm nay cây của bạn có gì mới?</span><ChevronRight size={18} aria-hidden="true" /></button>
       {notice && <p className="notice" role="status">{notice}</p>}
       <ErrorNotice message={feed.error} />
-      {!feed.page && (feed.error ? <button type="button" className="button button-secondary" onClick={feed.reload}>Thử tải lại</button> : <p className="muted" role="status">Đang tải bài viết…</p>)}
+      {!feed.page && (feed.error ? <button type="button" className="button button-secondary" onClick={feed.reload}>Thử tải lại</button> : <Skeleton label="Đang tải bài viết…"/>)}
       {feed.page?.items.length === 0 && <div className="empty-state community-empty"><span className="community-empty-icon" aria-hidden="true"><Sprout size={29} /></span><h2>{mine ? 'Viết câu chuyện đầu tiên của bạn' : 'Một góc xanh đang đợi'}</h2><p className="muted">Chọn cây, ghi lại một ngày và chia sẻ những bức ảnh của vườn.</p><button type="button" className="button button-primary" onClick={() => setEditor({})}>Tạo bài viết</button></div>}
       {feed.page && <ul className="community-grid" aria-label="Bài viết cộng đồng">{feed.page.items.map((post) => <li key={post.id}>
         <article className="community-card">
@@ -114,7 +115,7 @@ function CommunityPostDetail({ postId, initialTab, revision, csrfToken, onExpire
   return <div className="community-post-detail">
     <button type="button" className="text-button community-back" disabled={deleting} onClick={onBack}><ArrowLeft size={19} aria-hidden="true" /> Về Góc xanh</button>
     <ErrorNotice message={error} />
-    {!post && (error ? <button type="button" className="button button-secondary" onClick={reload}>Thử lại</button> : <p className="muted" role="status">Đang mở bài viết…</p>)}
+    {!post && (error ? <button type="button" className="button button-secondary" onClick={reload}>Thử lại</button> : <Skeleton label="Đang mở bài viết…"/>)}
     {post && <>
       <article className="community-card community-detail-card">
         <PostAuthor post={post} onEdit={post.isOwner ? () => onEdit(post) : undefined} />

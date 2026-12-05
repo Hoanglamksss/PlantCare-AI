@@ -25,6 +25,7 @@
 | D19 | Người dùng yêu cầu, triển khai 0.5 ngày 19/11 | Một cây có nhiều bài ngày/ghi chú/ảnh, sửa/xóa, cảm xúc và bình luận ảnh/trả lời/thích. Giữ API chia sẻ cũ làm quyền tổng. Bài mới mặc định không chia sẻ lịch sử; cần đồng ý rõ ràng. Bí danh công khai tách hồ sơ liên hệ. [Chi tiết](../03-kien-truc/cong-dong.md) |
 | D20 | Triển khai 0.5 ngày 19/11 | Admin tìm/khóa/mở tài khoản và ẩn/hiện bài, audit cùng giao dịch. Khóa thu hồi phiên; chặn tự khóa và Admin hoạt động cuối cùng. Chưa triển khai CRUD danh mục/hướng dẫn quản trị. |
 | D21 | Sửa giao diện 0.5 ngày 19/11 | Mở hồ sơ qua `#profile`, giữ tương thích `#settings`; đồng bộ trạng thái avatar khi thay/xóa. Chỉ bỏ avatar trùng trong lời chào Trang chủ, giữ header và Hồ sơ. |
+| D22 | Người dùng xác nhận 05/12/2026 | Thay phần chatbot frontend bằng dịch vụ ngoài có Supabase Auth/SSE, nhưng giữ login PlantCare và các API/database hiện có. Chatbot dùng đăng nhập Supabase riêng. Giữ Garden/PostgreSQL; khi người dùng yêu cầu tạo lịch, mirror cây đã chọn sang Supabase theo cùng UUID rồi gọi schedule API. Không sửa backend hoặc cấu hình `CHAT_MODEL_*` cũ. |
 
 Khi duyệt hoặc sửa, ghi người duyệt, ngày, lý do thay đổi và liên kết bằng chứng ngay ở mục tương ứng.
 
@@ -43,3 +44,7 @@ Lịch sử trạng thái các phiên cũ được giữ ở [lịch sử phiên
 - 23/11: API gửi OTP báo số giây còn chờ bằng `Retry-After` để giao diện khóa nút gửi lại đúng thời điểm. Khi dịch vụ email báo lỗi, xóa mã vừa tạo để người dùng có thể gửi lại trong hạn mức. [API](../03-kien-truc/api.md)
 
 - 23/11: tách biểu mẫu đổi email và đổi mật khẩu, dùng định dạng rút gọn khi hiển thị địa chỉ email. Log OTP dùng mã yêu cầu để hỗ trợ kiểm tra trên Render. Gmail thử lại sau khi làm mới access token; Resend chỉ thử lại với cùng khóa idempotency. [Kiểm tra gửi mã](../03-kien-truc/nang-cap-chat-otp.md#kiểm-tra-gửi-mã-trên-render)
+
+- 05/12/2026 · Theo yêu cầu nâng cấp, các tính năng chính yêu cầu email đã xác thực. Tài khoản cũ đăng nhập để mở Hồ sơ và xác thực. Dùng lại Gmail/Resend và trường xác thực sẵn có. Hạn mức gửi lưu trong PostgreSQL để có hiệu lực giữa các tiến trình.
+- Dùng một bảng lịch vật lý cho cả hai API để các lần cập nhật, nhập lịch cũ và worker luôn đọc cùng dữ liệu. Quy tắc tháng dùng ngày cuối tháng khi thiếu ngày tương ứng. Dùng trạng thái theo ngày để đánh dấu xong/bỏ qua mà vẫn giữ chu kỳ. Nhắc theo giờ Việt Nam, email và Push cần người dùng bật. [API](../03-kien-truc/api.md) · [Schema và rollback](../04-du-lieu/README.md)
+- Tái sử dụng ảnh, icon, router hash và component hiện có. Token sáng/tối, CSS và View Transitions thực hiện hiệu ứng. Thời tiết được lấy khi người dùng chọn khu vực, không yêu cầu vị trí thiết bị.

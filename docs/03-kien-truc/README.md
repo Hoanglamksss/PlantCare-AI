@@ -1,6 +1,6 @@
 # Kiến trúc PlantCare AI
 
-[API và Swagger](api.md) · [Mô hình dữ liệu](../04-du-lieu/README.md) · [Triển khai và vận hành](trien-khai.md)
+[API và Swagger](api.md) · [Chatbot ngoài và Supabase](chatbot-supabase-moi.md) · [Mô hình dữ liệu](../04-du-lieu/README.md) · [Triển khai và vận hành](trien-khai.md)
 
 [Ảnh sơ đồ hệ thống, ERD, use case và sequence](../07-so-do/README.md) · [Tích hợp AI theo mã hiện tại](tich-hop-ai.md)
 

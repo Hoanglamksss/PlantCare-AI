@@ -1,3 +1,4 @@
+import {SproutLoader,Skeleton} from './Feedback';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowLeft, Camera, ChevronRight, CircleCheck, ImagePlus, Leaf, ScanLine, Trash2, TriangleAlert } from 'lucide-react';
@@ -228,7 +229,7 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
           {file && <button className="button scan-submit" type="submit" disabled={!!action || loading || historyBusy || plantsBusy}><ScanLine size={19} aria-hidden="true" /> {action === 'submit' ? 'Đang gửi ảnh…' : 'Phân tích ảnh lá'}</button>}
           <small className="scan-file-limits">JPEG, PNG, WebP · tối đa 8 MiB</small>
         </div>
-      </form> : <section className="scan-result" aria-labelledby="scan-title" ref={resultAnchor}>
+      </form> : <section className="scan-result" data-outcome={selected.outcome} aria-labelledby="scan-title" ref={resultAnchor}>
           <header className="scan-result-heading">
             <button type="button" aria-label="Kiểm tra ảnh khác" disabled={!!action} onClick={() => { setSelected(null); setPollError(''); }}><ArrowLeft size={22} aria-hidden="true" /></button>
             <h1 id="scan-title">Kết quả kiểm tra</h1>
@@ -243,7 +244,7 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
               <span className={`scan-result-badge ${selected.outcome === 'healthy' ? 'is-clear' : ''}`} role="status">{selected.status === 'completed' ? selected.outcome === 'healthy' ? 'Tiếp tục theo dõi' : 'Cần kiểm tra thêm' : statusText[selected.status]}</span>
             </div>
           </div>
-            {isPending && <p className="scan-progress"><ScanLine size={20} aria-hidden="true" /> Ảnh đang được xử lý. Bạn có thể mở lại kết quả từ lịch sử.</p>}
+            {isPending && <SproutLoader>Đang kiểm tra ảnh lá…</SproutLoader>}
             {selected.status === 'completed' && <>
               <p className="scan-result-description">{selected.recommendation || 'Đối chiếu dấu hiệu trên lá với các bước kiểm tra bên dưới.'}</p>
               <div className={`scan-result-callout ${selected.outcome === 'healthy' ? 'is-clear' : ''}`}>
@@ -269,7 +270,7 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
       <section className="scan-history" aria-labelledby="history-title">
         <div className="scan-history-heading"><h2 id="history-title">Lịch sử kiểm tra</h2><button className="text-button" disabled={historyBusy || loading || !!action} onClick={() => void loadHistory()}>Làm mới</button></div>
         <ErrorNotice message={historyError} />
-        {loading ? <p role="status">Đang tải lịch sử…</p> : !history.items.length && !historyError ? <p className="muted">Bạn chưa kiểm tra ảnh nào.</p> : null}
+        {loading ? <Skeleton label="Đang tải lịch sử…"/> : !history.items.length && !historyError ? <p className="muted">Bạn chưa kiểm tra ảnh nào.</p> : null}
         {history.items.map((scan) => <button className="scan-history-item" key={scan.id} disabled={!!action} onClick={() => void openScan(scan)}>
           <span><strong>{cropName(scan.speciesCode)}</strong><small>{dateFormat.format(new Date(scan.createdAt))}</small></span><span>{statusText[scan.status]}<ChevronRight size={17} aria-hidden="true" /></span>
         </button>)}

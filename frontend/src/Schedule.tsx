@@ -1,10 +1,13 @@
+import { TaskCalendar,today } from './TaskCalendar';
+import { CareSuggestion } from './CareSuggestion';
+import { Button, Skeleton, toast } from './Feedback';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CalendarClock, Clock3, Droplets, Leaf, Pause, Pencil, Plus, Repeat2, Scissors, Sprout, SunMedium, Trash2 } from 'lucide-react';
 import { ApiError, displayError, request, type Page, type Plant, type Session } from './api';
 import { Dialog, ErrorNotice } from './ui';
 import './schedule.css';
 
-type Activity = 'watering' | 'fertilizing' | 'observation' | 'pruning' | 'repotting' | 'custom';
+type Activity = 'watering' | 'fertilizing' | 'observation' | 'pruning' | 'repotting' | 'rotation' | 'misting' | 'custom';
 type Recurrence = 'once' | 'daily' | 'weekly' | 'monthly';
 
 type ScheduleItem = {
@@ -17,10 +20,12 @@ type ScheduleItem = {
   recurrence: Recurrence;
   interval: number;
   active: boolean;
+  note: string;
+  remindBefore: number;
 };
 
 const activityLabels: Record<Activity, string> = {
-  watering: 'Tưới nước',
+  watering: 'Tưới nước', rotation:'Xoay chậu / ánh sáng', misting:'Phun sương',
   fertilizing: 'Bón phân',
   observation: 'Quan sát',
   pruning: 'Cắt tỉa',
@@ -50,7 +55,7 @@ async function allPages<T>(path: string, signal: AbortSignal): Promise<T[]> {
   return items;
 }
 
-export function Schedule({ session, onExpired }: { session: Session; onExpired: () => void }) {
+export function Schedule({ session, onExpired, initialPlant, suggestion, adding }: { session: Session; onExpired: () => void;initialPlant?:string;suggestion?:string;adding?:boolean }) {
   const [plants, setPlants] = useState<Plant[]>([]);
   const [plantsError, setPlantsError] = useState('');
   const [plantsLoading, setPlantsLoading] = useState(true);
@@ -61,7 +66,10 @@ export function Schedule({ session, onExpired }: { session: Session; onExpired: 
   const [version, setVersion] = useState(0);
   const [busyId, setBusyId] = useState<string>();
   const [deleting, setDeleting] = useState<ScheduleItem | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(!!adding);
+  const [selected,select] = useState(today);
+  const [calendarVersion, refreshCalendar] = useState(0);
+  const [draft,setDraft]=useState({initialPlant,suggestion});
   const [editing, setEditing] = useState<ScheduleItem | null>(null);
   const [filter, setFilter] = useState<'all' | 'active' | 'paused'>('all');
   const mutating = useRef(false);
@@ -159,6 +167,8 @@ export function Schedule({ session, onExpired }: { session: Session; onExpired: 
       method: original ? 'PATCH' : 'POST', body, csrfToken: session.csrfToken, signal,
     });
     if (signal.aborted) return;
+    toast(original ? 'Đã cập nhật lịch.' : 'Đã tạo lịch chăm sóc.');
+    refreshCalendar(v=>v+1);select(saved.startDate);setDraft({initialPlant:undefined,suggestion:undefined});
     setSchedules((current) => original ? current.map((item) => item.id === saved.id ? saved : item) : [saved, ...current]);
     setEditing(null);
     setFormOpen(false);
@@ -183,6 +193,7 @@ export function Schedule({ session, onExpired }: { session: Session; onExpired: 
         if (signal.aborted) return;
         setSchedules((current) => current.map((entry) => entry.id === item.id ? saved : entry));
       }
+      refreshCalendar(v=>v+1);
     } catch (failure) {
       if (!signal.aborted) setError(displayError(failure, onExpired));
     } finally {
@@ -206,7 +217,7 @@ export function Schedule({ session, onExpired }: { session: Session; onExpired: 
         </div>
         <button className="schedule-hero-add" type="button" disabled={!canCreate} onClick={() => { setEditing(null); setFormOpen(true); }}>
           <Plus size={21} aria-hidden="true" />
-          <span>Thêm lịch chăm sóc</span>
+          <span>+ Đặt lịch mới</span>
         </button>
         <div className="schedule-deco schedule-deco-one" />
         <div className="schedule-deco schedule-deco-two" />
@@ -217,6 +228,10 @@ export function Schedule({ session, onExpired }: { session: Session; onExpired: 
       <ErrorNotice message={error} />
       {error && <button type="button" className="text-button" onClick={() => setVersion((value) => value + 1)}>Tải lại lịch</button>}
       <p className="muted">Lịch lưu trong tài khoản · Giờ Việt Nam (UTC+7). Nhắc việc xuất hiện trong chuông thông báo.</p>
+      <TaskCalendar selected={selected} select={select} session={session} onExpired={onExpired} revision={version+calendarVersion+schedules.length}
+        edit={id=>{const item=schedules.find(s=>s.id===id);if(item){setEditing(item);setFormOpen(true);}}} remove={id=>setDeleting(schedules.find(s=>s.id===id) ?? null)}/>
+      <CareSuggestion csrfToken={session.csrfToken} plants={activePlants} onExpired={onExpired}/>
+      <details className="schedule-manage"><summary>Quản lý tất cả lịch ({schedules.length})</summary>
       <div className="schedule-toolbar">
         <div className="filters schedule-filters" aria-label="Lọc lịch chăm sóc">
           <button className="filter" type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Tất cả <span>{schedules.length}</span></button>
@@ -228,7 +243,7 @@ export function Schedule({ session, onExpired }: { session: Session; onExpired: 
         </button>
       </div>
 
-      {loading ? <p role="status">Đang đồng bộ lịch chăm sóc…</p> : visible.length === 0 ? (
+      {loading ? <Skeleton label="Đang đồng bộ lịch chăm sóc…"/> : visible.length === 0 ? (
         <div className="schedule-empty">
           <span className="schedule-empty-icon"><CalendarClock size={28} aria-hidden="true" /></span>
           <h2>{schedules.length ? 'Không có lịch ở mục này' : 'Chưa có lịch chăm sóc'}</h2>
@@ -274,9 +289,12 @@ export function Schedule({ session, onExpired }: { session: Session; onExpired: 
         </div>
       )}
 
-      {formOpen && (
+      </details>
+      {formOpen && !plantsLoading && activePlants.length===0 && !editing && <p>Thêm cây vào vườn để đặt lịch. <a href="#garden?add=true">Thêm cây</a></p>}
+      {formOpen && !plantsLoading && (activePlants.length>0 || editing) && (
         <ScheduleForm
           plants={plants.filter((plant) => !plant.archivedAt || plant.id === editing?.plantId)}
+          selected={selected} initialPlant={draft.initialPlant} suggestion={draft.suggestion}
           item={editing}
           onDismiss={() => { setFormOpen(false); setEditing(null); }}
           onSave={save}
@@ -301,7 +319,8 @@ function ActivityIcon({ activity }: { activity: Activity }) {
   return <Leaf size={23} aria-hidden="true" />;
 }
 
-function ScheduleForm({ plants, item, onDismiss, onSave, onExpired }: {
+function ScheduleForm({ plants, item, selected,initialPlant,suggestion,onDismiss, onSave, onExpired }: {
+  selected:string;initialPlant?:string;suggestion?:string;
   plants: Plant[];
   item: ScheduleItem | null;
   onDismiss: () => void;
@@ -336,6 +355,7 @@ function ScheduleForm({ plants, item, onDismiss, onSave, onExpired }: {
       recurrence: String(fields.get('recurrence')) as Recurrence,
       interval: Number(fields.get('interval') ?? 1),
       active: item?.active ?? true,
+      note:String(fields.get('note') ?? '').trim(),remindBefore:Number(fields.get('remindBefore') ?? 0),
     }); } catch (failure) { setError(displayError(failure, onExpired)); }
     finally { setBusy(false); }
   }
@@ -347,12 +367,12 @@ function ScheduleForm({ plants, item, onDismiss, onSave, onExpired }: {
       <form onSubmit={submit}>
         <fieldset className="form-stack" disabled={busy}>
           <label className="field">Cây
-            <select name="plantId" defaultValue={item?.plantId ?? plants[0]?.id ?? ''} required>
+            <select name="plantId" defaultValue={item?.plantId ?? (plants.some(p=>p.id===initialPlant)?initialPlant:undefined) ?? plants[0]?.id ?? ''} required>
               {plants.map((plant) => <option key={plant.id} value={plant.id}>{plant.nickname} · {plant.speciesName}</option>)}
             </select>
           </label>
           <label className="field">Tên công việc
-            <input name="title" defaultValue={item?.title ?? ''} maxLength={80} placeholder="Ví dụ: Tưới Cà chua buổi sáng" required />
+            <input name="title" defaultValue={item?.title ?? suggestion?.slice(0,80) ?? ''} maxLength={80} placeholder="Ví dụ: Tưới Cà chua buổi sáng" required />
           </label>
           <label className="field">Loại chăm sóc
             <select name="activity" defaultValue={item?.activity ?? 'watering'}>
@@ -361,7 +381,7 @@ function ScheduleForm({ plants, item, onDismiss, onSave, onExpired }: {
           </label>
           <div className="schedule-form-row">
             <label className="field">Ngày bắt đầu
-              <input name="startDate" type="date" defaultValue={item?.startDate ?? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())} required />
+              <input name="startDate" type="date" defaultValue={item?.startDate ?? selected} required />
             </label>
             <label className="field">Giờ
               <input name="time" type="time" defaultValue={item?.time ?? '07:00'} required />
@@ -377,9 +397,11 @@ function ScheduleForm({ plants, item, onDismiss, onSave, onExpired }: {
               <input name="interval" type="number" min={1} max={365} defaultValue={item?.interval ?? 1} required />
             </label>
           </div>
+          <label className="field">Nhắc trước<select name="remindBefore" defaultValue={item?.remindBefore ?? 5}>{[[0,'Đúng giờ'],[5,'5 phút'],[30,'30 phút'],[60,'1 giờ'],[1440,'1 ngày']].map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
+          <label className="field">Ghi chú<textarea name="note" rows={3} maxLength={1000} defaultValue={item?.note ?? suggestion ?? ''}/></label>
           <div className="form-actions">
             <button className="button button-secondary" type="button" onClick={onDismiss}>Hủy</button>
-            <button className="button button-primary" type="submit">{item ? 'Lưu thay đổi' : 'Tạo lịch'}</button>
+            <Button busy={busy} type="submit">{item ? 'Lưu thay đổi' : 'Tạo lịch'}</Button>
           </div>
         </fieldset>
       </form>

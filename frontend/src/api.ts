@@ -1,5 +1,6 @@
+import {upload} from './upload';
 export type Session = {
-  user: { id: string; email: string; role: 'user' | 'admin' };
+  user: { id: string; email: string; role: 'user' | 'admin'; emailVerifiedAt: string | null };
   csrfToken: string;
 };
 
@@ -88,9 +89,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (csrfToken) headers.set('X-CSRF-Token', csrfToken);
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
 
-  const response = await fetch(`/api/v1${path}`, {
+  const response = multipart ? await upload("/api/v1"+path, method, headers, body,signal) : await fetch(`/api/v1${path}`, {
     method,
-    body: multipart ? body : body ? JSON.stringify(body) : undefined,
+    body: body ? JSON.stringify(body) : undefined,
     headers,
     credentials: 'same-origin',
     cache: 'no-store',

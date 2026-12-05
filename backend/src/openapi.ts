@@ -109,6 +109,10 @@ export const openapi = {
         responses: { '200': response('Email đã xác minh và tài khoản đã được tạo.', 'Message'), ...invalidInput, ...mutationErrors, ...authLimit, '409': response('Email đã dùng.', 'Error') },
       },
     },
+    '/auth/send-verification':{post:{operationId:'sendRegistrationVerification',summary:'Gửi OTP đăng ký',tags:['Tài khoản'],requestBody:body('EmailChallengeRequest'),responses:{'200':response('Mã định danh yêu cầu.','EmailChallenge'),...authLimit,...invalidInput}}},
+    '/auth/verify-email':{post:{operationId:'verifyRegistrationEmail',summary:'Xác thực và hoàn tất đăng ký',tags:['Tài khoản'],requestBody:body('Register'),responses:{'200':response('Đã tạo tài khoản.','Message'),...authLimit,...invalidInput}}},
+    '/auth/password-reset/send':{post:{operationId:'sendPasswordReset',summary:'Yêu cầu OTP đặt lại mật khẩu',tags:['Tài khoản'],requestBody:body('EmailChallengeRequest'),responses:{'200':response('Mã định danh yêu cầu.','EmailChallenge'),...authLimit,...invalidInput}}},
+    '/auth/password-reset/confirm':{post:{operationId:'resetPassword',summary:'Đặt mật khẩu mới và thu hồi phiên',tags:['Tài khoản'],requestBody:{required:true,content:json(object({email,password:{type:'string',minLength:12,maxLength:128},challengeId:uuid,code:{type:'string',pattern:'^[0-9]{6}$'}},['email','password','challengeId','code']))},responses:{'204':{description:'Đã đổi mật khẩu.'},...authLimit,...invalidInput}}},
     '/auth/login': {
       post: {
         operationId: 'login', tags: ['Tài khoản'], summary: 'Đăng nhập',
@@ -215,7 +219,7 @@ export const openapi = {
         displayName: { type: 'string', minLength: 1, maxLength: 80, description: 'Tên hiển thị tùy chọn, được bỏ khoảng trắng ở đầu và cuối.' },
         phone: { type: 'string', maxLength: 32, description: 'Số Việt Nam bắt đầu 0 hoặc số quốc tế bắt đầu +.' } }, ['email', 'password', 'challengeId', 'code']),
       Login: object({ email, password: { type: 'string', format: 'password', minLength: 1, maxLength: 128 } }, ['email', 'password']),
-      User: object({ id: uuid, email, role: { type: 'string', enum: ['user', 'admin'] } }, ['id', 'email', 'role']),
+      User: object({ id: uuid, email,emailVerifiedAt:{...timestamp,nullable:true}, role: { type: 'string', enum: ['user', 'admin'] } }, ['id', 'email', 'role']),
       Session: object({ user: schema('User'), csrfToken: { type: 'string' } }, ['user', 'csrfToken']),
       Species: object({ code: speciesCode, name: { type: 'string' } }, ['code', 'name']),
       SpeciesList: object({ items: { type: 'array', items: schema('Species') } }, ['items']),

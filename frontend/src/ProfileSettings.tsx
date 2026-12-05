@@ -1,3 +1,6 @@
+import { ReminderChannels } from './ReminderChannels';
+import { ProfileStats,Appearance,DeleteAccount } from './ProfileExtras';
+import { Skeleton } from './Feedback';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Camera, ChevronRight, ImagePlus, LockKeyhole, LogOut, Mail, UserRound } from 'lucide-react';
@@ -30,10 +33,12 @@ interface Props {
   onLogout: () => void;
   onExpired: () => void;
   onSaved: (profile: AccountProfile) => void;
+  onRemoved: () => void;
   onCredentialsChanged: () => void;
 }
 
-export function ProfileSettings({ session, profile, loadError, logoutError, loggingOut, onRetry, onLogout, onExpired, onSaved, onCredentialsChanged }: Props) {
+export function ProfileSettings({ session, profile, loadError, logoutError, loggingOut, onRetry, onLogout, onExpired, onSaved, onCredentialsChanged,onRemoved }: Props) {
+  const [deleting,setDeleting]=useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [securityDialog, setSecurityDialog] = useState<'email' | 'password' | null>(null);
@@ -89,7 +94,7 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
     <header className="profile-page-heading"><h1>Hồ sơ</h1></header>
     {!detailsOpen && !avatarOpen && <ErrorNotice message={error} />}
     {notice && <p className="notice" role="status">{notice}</p>}
-    {!profile && (loadError ? <><ErrorNotice message={loadError} /><button className="button button-secondary" type="button" onClick={onRetry}>Thử tải hồ sơ</button></> : <p role="status">Đang tải hồ sơ…</p>)}
+    {!profile && (loadError ? <><ErrorNotice message={loadError} /><button className="button button-secondary" type="button" onClick={onRetry}>Thử tải hồ sơ</button></> : <Skeleton label="Đang tải hồ sơ…"/>)}
     {profile && <>
       <section className="profile-identity" aria-label="Thông tin tài khoản">
         <button className="profile-avatar-button" type="button" onClick={() => openEditor('avatar')} aria-label="Thay đổi ảnh đại diện">
@@ -99,9 +104,11 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
         <div className="profile-identity-text">
           <h2>{profile.displayName || 'Người trồng cây'}</h2>
           <p>{maskEmail(profile.email)}</p>
+          <span className="status-chip" data-tone={session.user.emailVerifiedAt ? 'mint':'sun'}>{session.user.emailVerifiedAt ? '✓ Đã xác thực':'Chưa xác thực'}</span>
           <span className="profile-role">{session.user.role === 'admin' ? 'Quản trị viên' : 'Thành viên'}</span>
         </div>
       </section>
+      <ProfileStats onExpired={onExpired}/>
       <section className="profile-settings" aria-labelledby="profile-settings-heading">
         <h2 id="profile-settings-heading">Cài đặt</h2>
         <div className="profile-settings-list">
@@ -115,6 +122,12 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
             <span><strong>Ảnh đại diện</strong><small>Chọn hình ảnh cho hồ sơ của bạn</small></span>
             <ChevronRight size={19} aria-hidden="true" />
           </button>
+          <a className="button button-secondary" href="#schedule">Nhắc lịch chăm sóc</a>
+          <a className="button button-secondary" href="#notifications">Thông báo</a>
+          {session.user.emailVerifiedAt && <ReminderChannels session={session} onExpired={onExpired}/>}
+          <Appearance/>
+          <h3>Bảo mật &amp; email</h3>
+          <button type="button" className="text-button" onClick={()=>setDeleting(true)}>Xóa tài khoản</button>
           <button type="button" className="profile-setting-row" onClick={() => openEditor('email')} disabled={loggingOut}>
             <span className="profile-setting-icon"><Mail size={21} aria-hidden="true" /></span>
             <span><strong>Đổi email</strong><small>Xác minh địa chỉ mới bằng mã OTP</small></span>
@@ -133,6 +146,7 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
       <ErrorNotice message={logoutError} />
       <button type="button" className="button profile-logout-button" onClick={onLogout} disabled={loggingOut || !!action}><LogOut size={18} aria-hidden="true" />{loggingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}</button>
     </div>
+    {deleting && <DeleteAccount session={session} onExpired={onExpired} close={()=>setDeleting(false)} removed={onRemoved}/>}
     {detailsOpen && profile && <Dialog title="Thông tin cá nhân" busy={!!action} onDismiss={() => setDetailsOpen(false)}>
       <div className="profile-editor">
         <ErrorNotice message={error} />

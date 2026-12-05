@@ -146,13 +146,23 @@ try {
   await request(`/schedules/${created.id}`, 404, { method: 'DELETE', session: visitor.session });
   assert.equal((await request(`/schedules/${created.id}`, 200, { method: 'PATCH', body: { active: false }, session: owner.session })).nextRunAt, null);
   await request(`/schedules/${created.id}`, 200, { method: 'PATCH', body: { active: true, title: 'Lịch đã sửa' }, session: owner.session });
+  const range='/tasks?from=2028-02-01&to=2028-03-01';
+  const leapDay=(await request(range,200,{session:owner.session})).items.find(t=>t.id===created.id);
+  assert.equal(leapDay.date,'2028-02-29');
+  const occurrence=`/tasks/${created.id}/occurrences/2028-02-29`;
+  await request(occurrence,404,{method:'PUT',session:visitor.session,body:{status:'done'}});
+  for(const status of ['done','skipped','pending']){
+    await request(occurrence,200,{method:'PUT',session:owner.session,body:{status}});
+    assert.equal((await request(range,200,{session:owner.session})).items.find(t=>t.id===created.id).status,status);
+  }
+  for(const member of [owner,visitor]) await request('/notifications/read-all',200,{method:'PATCH',body:{},session:member.session});
   const onceRule = { ...rule, clientId: randomUUID(), recurrence: 'once', startDate: '2001-01-01' };
   const due = await request('/schedules', 201, { method: 'POST', body: onceRule, session: owner.session });
   const otherDue = await request('/schedules', 201, { method: 'POST', body: { ...onceRule, clientId: randomUUID(), plantId: foreignPlant.id }, session: visitor.session });
   runWorker();
   runWorker();
   const notifications = await request('/notifications', 200, { session: owner.session });
-  assert.equal(notifications.items.length, 1);
+  assert.equal(notifications.items.filter(item=>item.category==='schedule').length, 1);
   assert.equal(notifications.unreadCount, 1);
   const notification = notifications.items[0];
   assert.equal(notification.plantId, plant.id);

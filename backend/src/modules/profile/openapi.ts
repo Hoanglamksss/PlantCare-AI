@@ -22,7 +22,9 @@ const unavailable = error('Dịch vụ ảnh đại diện đang bận hoặc t�
 const profileResult = { description: 'Hồ sơ riêng của tài khoản đang đăng nhập.', content: json(profile) };
 
 export const profilePaths = {
+  '/profile/stats':{get:{operationId:'getProfileStats',tags:['Tài khoản'],security:session,responses:{'200':{description:'Số cây đang theo dõi, lần chẩn đoán và bài viết.',content:json({type:'object',properties:Object.fromEntries(['plants','diagnoses','posts'].map(k=>[k,{type:'integer',minimum:0}]))})},'401':unauthorized}}},
   '/profile': {
+    delete:{operationId:'deleteMyAccount',summary:'Xóa tài khoản bằng mật khẩu hiện tại',tags:['Tài khoản'],security:session,parameters:[csrf],requestBody:body({currentPassword:password},['currentPassword']),responses:{'204':{description:'Đã xóa tài khoản.'},'400':invalid,'401':unauthorized,'403':forbidden,'409':error('Phải còn một quản trị viên.')}},
     get: {
       operationId: 'getProfile', tags: ['Tài khoản'], summary: 'Xem hồ sơ cá nhân', security: session,
       responses: { '200': profileResult, '401': unauthorized },

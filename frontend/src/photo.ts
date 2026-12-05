@@ -58,7 +58,7 @@ export async function fitUploadPhotos(photos: File[]): Promise<File[]> {
         const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
         canvas.width = Math.max(1, Math.round(bitmap.width * scale));
         canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-        context.fillStyle = '#ffffff';
+        context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--on-brand').trim();
         context.fillRect(0, 0, canvas.width, canvas.height);
         context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));

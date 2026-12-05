@@ -47,6 +47,11 @@ export function logVerificationEmailAccepted(requestId: string) {
   console.info(`[otp-mail] provider=${providerName(process.env)} stage=accepted request_id=${requestId}`);
 }
 
+function mailHtml(text: string) {
+  const escaped = text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  return `<html lang="vi"><body style="background:#F7F5EC;padding:24px;font:16px Arial;color:#12261C"><main style="max-width:460px;margin:auto;background:white;padding:28px;border-radius:22px"><strong style="color:#1F6B4A">🌿 PlantCare</strong><p>${escaped.replace(/\b(\d{6})\b/g,'<b style="letter-spacing:4px;font-size:24px">$1</b>')}</p></main></body></html>`;
+}
+
 function gmailSender(env: NodeJS.ProcessEnv): SendEmail | undefined {
   const from = mailbox.safeParse(env.GMAIL_SENDER_EMAIL?.trim());
   const clientId = env.GMAIL_CLIENT_ID?.trim();
@@ -77,13 +82,13 @@ function gmailSender(env: NodeJS.ProcessEnv): SendEmail | undefined {
   return async ({ to, subject, text }) => {
     const recipient = mailbox.parse(to);
     const encodedSubject = Buffer.from(subject, 'utf8').toString('base64');
-    const bodyLines = Buffer.from(text, 'utf8').toString('base64').match(/.{1,76}/g) ?? [];
+    const bodyLines = Buffer.from(mailHtml(text), 'utf8').toString('base64').match(/.{1,76}/g) ?? [];
     const mime = [
       `From: PlantCare <${from.data}>`,
       `To: ${recipient}`,
       `Subject: =?UTF-8?B?${encodedSubject}?=`,
       'MIME-Version: 1.0',
-      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Type: text/html; charset=UTF-8',
       'Content-Transfer-Encoding: base64',
       '',
       ...bodyLines,
@@ -126,7 +131,7 @@ export function configuredVerificationEmail(env: NodeJS.ProcessEnv = process.env
     const send = () => providerRequest('resend_send', 'https://api.resend.com/emails', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}`, 'Idempotency-Key': id },
-      body: JSON.stringify({ from, to: [to], subject, text }),
+      body: JSON.stringify({ from, to: [to], subject, text, html: mailHtml(text) }),
       signal,
     });
     const signal = AbortSignal.timeout(8_000);
