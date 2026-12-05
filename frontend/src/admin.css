@@ -9,7 +9,7 @@
 .admin-table-wrap td strong, .admin-table-wrap td small { display: block; }
 .admin-table-wrap td small { margin-top: .25rem; color: var(--muted); }
 .admin-status { display: inline-block; border-radius: 999px; padding: .3rem .7rem; background: var(--pale-green); color: var(--green); font-size: .72rem; white-space: nowrap; }
-.admin-status[data-disabled='true'] { background: var(--pale-amber); color: #805b20; }
+.admin-status[data-disabled='true'] { background: var(--pale-amber); color: var(--sun-text); }
 .admin-posts { display: grid; gap: 1rem; }
 .admin-post { padding: 1.3rem; background: var(--surface); border: 1px solid var(--border); border-radius: 1.3rem; }
 .admin-post header { display: flex; align-items: start; gap: 1rem; justify-content: space-between; }

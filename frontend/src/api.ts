@@ -1,5 +1,6 @@
+import {upload} from './upload';
 export type Session = {
-  user: { id: string; email: string; role: 'user' | 'admin' };
+  user: { id: string; email: string; role: 'user' | 'admin'; emailVerifiedAt: string | null };
   csrfToken: string;
 };
 
@@ -61,7 +62,13 @@ export type CareLog = {
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, message: string) {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly code?: string,
+    public readonly retryAfter?: number,
+    public readonly requestId?: string,
+  ) {
     super(message);
   }
 }
@@ -82,9 +89,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (csrfToken) headers.set('X-CSRF-Token', csrfToken);
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
 
-  const response = await fetch(`/api/v1${path}`, {
+  const response = multipart ? await upload("/api/v1"+path, method, headers, body,signal) : await fetch(`/api/v1${path}`, {
     method,
-    body: multipart ? body : body ? JSON.stringify(body) : undefined,
+    body: body ? JSON.stringify(body) : undefined,
     headers,
     credentials: 'same-origin',
     cache: 'no-store',
@@ -92,11 +99,15 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => null) as { message?: unknown } | null;
+    const error = await response.json().catch(() => null) as { message?: unknown; code?: unknown; requestId?: unknown } | null;
     const message = response.status < 500 && typeof error?.message === 'string'
       ? error.message
       : 'Dịch vụ đang bận. Vui lòng thử lại sau.';
-    throw new ApiError(response.status, message);
+    const code = typeof error?.code === 'string' ? error.code : undefined;
+    const seconds = Number(response.headers.get('Retry-After'));
+    const retryAfter = Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
+    const requestId = typeof error?.requestId === 'string' ? error.requestId : undefined;
+    throw new ApiError(response.status, message, code, retryAfter, requestId);
   }
 
   if (response.status === 204) return undefined as T;
@@ -106,6 +117,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 export function displayError(error: unknown, onExpired?: () => void) {
   if (error instanceof ApiError) {
     if (error.status === 401) onExpired?.();
+    if (error.code === 'EMAIL_DELIVERY_UNAVAILABLE') return 'Chưa gửi được mã xác minh. Vui lòng thử lại sau.';
     return error.message;
   }
 

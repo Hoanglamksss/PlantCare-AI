@@ -189,6 +189,46 @@ export function createProfileRouter(
     res.json(profileResponse(profile));
   });
 
+  router.get('/profile/stats', requireSession, async (req,res) => {
+    const {rows:[stats]}=await pool.query(`
+      SELECT (SELECT count(*)::int FROM user_plants WHERE tai_khoan_id=$1 AND luu_tru_luc IS NULL) AS plants,
+        (SELECT count(*)::int FROM diagnoses WHERE tai_khoan_id=$1) AS diagnoses,
+        (SELECT count(*)::int FROM community_posts WHERE tai_khoan_id=$1) AS posts`,[req.auth!.user.id]);
+    res.json(stats);
+  });
+
+  router.delete('/profile', requireSession, requireCsrf, async (req,res) => {
+    const {currentPassword: password}=parse(z.strictObject({currentPassword}),req.body);
+    const {user,tokenHash}=req.auth!;
+    const wait=credentialAttempts.retryAfter(user.id);
+    if(wait) rejectCredentialRate(res,wait);
+    await withPasswordWork(res,async()=> {
+      await transaction(pool,async client=>{
+        await client.query('SELECT pg_advisory_xact_lock(87234811,2)');
+        const {rows:[account]}=await client.query(`SELECT a.mat_khau_bam AS hash,a.vai_tro AS role FROM accounts a
+          JOIN sessions s ON s.tai_khoan_id=a.id WHERE a.id=$1 AND s.token_bam=$2 AND s.thu_hoi_luc IS NULL
+          AND s.het_han_luc>now() AND a.yeu_cau_xoa_luc IS NULL FOR UPDATE OF a,s`,[user.id,tokenHash]);
+        if(!account) throw unauthorized();
+        if(!await verify(account.hash,password)) throw new HttpError(403,'INVALID_CURRENT_PASSWORD','Mật khẩu hiện tại không đúng.');
+        if(account.role==='admin') {
+          const other=await client.query("SELECT 1 FROM accounts WHERE vai_tro='admin' AND id<>$1 AND yeu_cau_xoa_luc IS NULL LIMIT 1",[user.id]);
+          if(!other.rowCount) throw new HttpError(409,'LAST_ADMIN_REQUIRED','Cần có một quản trị viên khác trước khi xóa tài khoản.');
+        }
+        await client.query('DELETE FROM account_email_challenges WHERE subject=$1 OR email=$2',[user.id,user.email]);
+        await client.query('DELETE FROM notifications WHERE tai_khoan_id=$1',[user.id]);
+        await client.query('DELETE FROM care_schedules WHERE tai_khoan_id=$1',[user.id]);
+        await client.query('DELETE FROM diagnoses WHERE tai_khoan_id=$1',[user.id]);
+        await client.query('DELETE FROM user_plants WHERE tai_khoan_id=$1',[user.id]);
+        await client.query('DELETE FROM account_profiles WHERE tai_khoan_id=$1',[user.id]);
+        await client.query('DELETE FROM community_post_comments WHERE tai_khoan_id=$1',[user.id]);
+        await client.query(`UPDATE images SET tai_khoan_id=NULL,trang_thai_luu_tru='pending_delete',
+          thu_xoa_lai_luc=greatest(clock_timestamp(),thu_xoa_lai_luc) WHERE tai_khoan_id=$1`,[user.id]);
+        await client.query('DELETE FROM accounts WHERE id=$1',[user.id]);
+      });
+      res.clearCookie('plantcare_session',{path:'/'}).status(204).end();
+    });
+  });
+
   router.patch('/profile', requireSession, requireCsrf, async (req, res) => {
     const input = parse(profileUpdate, req.body);
     const { rows: [profile] } = await pool.query<ProfileRow>(`
@@ -223,7 +263,7 @@ export function createProfileRouter(
       if (!account || !await verify(account.passwordHash, password)) {
         throw new HttpError(403, 'INVALID_CURRENT_PASSWORD', 'Mật khẩu hiện tại không đúng.');
       }
-      const challengeId = await challenges.send({ purpose: 'change', subject: user.id, email }, req.ip ?? 'unknown');
+      const challengeId = await challenges.send({ purpose: 'change', subject: user.id, email }, req.ip ?? 'unknown', res.locals.requestId);
       res.json({ challengeId });
     });
   });

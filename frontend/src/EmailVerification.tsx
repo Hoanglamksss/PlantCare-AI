@@ -1,5 +1,8 @@
+import { OtpCode } from './OtpCode';
 import { useEffect, useState, type FormEvent } from 'react';
 import { displayError, request, type Session } from './api';
+import { useEmailCodeCooldown } from './email-code';
+import { maskEmail } from './email';
 import { ErrorNotice } from './ui';
 
 type Status = { verified: boolean; enabled: boolean };
@@ -12,6 +15,7 @@ export function EmailVerification({ session, onExpired }: { session: Session; on
   const [notice, setNotice] = useState('');
   const [version, setVersion] = useState(0);
   const csrfToken = session.csrfToken;
+  const cooldown = useEmailCodeCooldown(session.user.email);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -22,7 +26,7 @@ export function EmailVerification({ session, onExpired }: { session: Session; on
   }, [onExpired, version]);
 
   async function submit(action: 'send' | 'confirm') {
-    if (busy) return;
+    if (busy || (action === 'send' && cooldown.remaining)) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -32,11 +36,13 @@ export function EmailVerification({ session, onExpired }: { session: Session; on
       });
       if (result.verified) {
         setStatus((current) => current && { ...current, verified: true });
-        setCode('');
+        setCode(''); window.dispatchEvent(new Event('email-verified'));
       } else {
+        if (action === 'send') cooldown.start();
         setNotice('Đã gửi mã. Kiểm tra hộp thư đến hoặc thư rác.');
       }
     } catch (failure) {
+      if (action === 'send') cooldown.handleLimit(failure);
       setError(displayError(failure, onExpired));
     } finally {
       setBusy(false);
@@ -49,21 +55,22 @@ export function EmailVerification({ session, onExpired }: { session: Session; on
   }
 
   return <section className="profile-settings" aria-labelledby="email-verification-title">
-    <h2 id="email-verification-title">Xác minh email</h2>
+    <h2 id="email-verification-title">{status && !status.verified ? 'Chưa xác thực email' : 'Xác thực email'}</h2>
     <ErrorNotice message={error} />
     {!status && (error
       ? <button type="button" className="text-button" onClick={() => { setError(''); setVersion((value) => value + 1); }}>Tải lại</button>
       : <p role="status">Đang kiểm tra trạng thái xác minh…</p>)}
-    {status?.verified && <p role="status">Email đã được xác minh.</p>}
+    {status?.verified && <p role="status">✓ Đã xác thực</p>}
     {status && !status.verified && <>
       {!status.enabled && <p>Gửi mã xác minh hiện chưa khả dụng.</p>}
       {status.enabled && <form className="form-stack" onSubmit={confirm}>
-        <p>Mã được gửi đến {session.user.email} và có hiệu lực 10 phút.</p>
+        <p>Mã được gửi đến <strong>{maskEmail(session.user.email)}</strong> và có hiệu lực 10 phút.</p>
         {notice && <p className="notice" role="status">{notice}</p>}
-        <label className="field">Mã 6 chữ số<input type="text" inputMode="numeric" autoComplete="one-time-code"
-          value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} disabled={busy} /></label>
+        <OtpCode value={code} onChange={setCode} disabled={busy} invalid={!!error}/>
         <div className="form-actions">
-          <button type="button" className="button button-secondary" disabled={busy} onClick={() => void submit('send')}>Gửi mã</button>
+          <button type="button" className="button button-secondary" disabled={busy || cooldown.remaining > 0} onClick={() => void submit('send')}>
+            {cooldown.remaining ? `Gửi lại sau ${cooldown.remaining} giây` : 'Gửi mã'}
+          </button>
           <button type="submit" className="button button-primary" disabled={busy || code.length !== 6}>Xác minh</button>
         </div>
       </form>}

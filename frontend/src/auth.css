@@ -4,17 +4,17 @@
 .auth-form { display: grid; grid-template-columns: 1fr 1fr; width: 100%; min-height: 42rem; overflow: hidden; border-radius: 2rem; background: var(--surface); }
 .auth-photo { position: relative; min-height: 100%; }
 .auth-photo > img { display: block; width: 100%; height: 100%; max-height: 50rem; object-fit: cover; }
-.auth-photo-brand { position: absolute; top: 1.5rem; left: 1.5rem; padding: .6rem .85rem; background: #fffffff0; border-radius: 1rem; color: var(--ink); text-decoration: none; }
+.auth-photo-brand { position: absolute; top: 1.5rem; left: 1.5rem; padding: .6rem .85rem; background: color-mix(in srgb,var(--on-brand) 94%,transparent); border-radius: 1rem; color: var(--ink); text-decoration: none; }
 .auth-photo-brand .brand-icon { width: 1.7rem; background: transparent; color: var(--green); }
 .auth-photo-brand .brand { gap: .3rem; font-size: .93rem; }
 .auth-form-body { width: 100%; align-self: center; padding: clamp(1.5rem, 4vw, 3.25rem); }
-.auth-form h1 { font-size: clamp(2rem, 3.4vw, 2.65rem); line-height: 1.3; font-weight: 700; letter-spacing: -.045em; }
+.auth-form h1 { font-size: clamp(2rem, 3.4vw, 2.65rem); line-height: 1.2; font-weight: 400; letter-spacing: -.02em; }
 .auth-description { color: var(--muted); font-size: .95rem; line-height: 1.65; margin: 1rem 0 1.8rem; }
 .auth-form .field { font-size: .86rem; gap: .55rem; }
 .auth-input-wrap { position: relative; display: flex; align-items: center; width: 100%; }
 .auth-input-wrap > svg { position: absolute; left: .95rem; color: var(--muted); pointer-events: none; }
 .auth-form .auth-input-wrap input { padding: .9rem 2.8rem; min-height: 3.5rem; border-radius: 1rem; border: 1px solid var(--border); font-size: .94rem; }
-.auth-input-wrap input::placeholder { color: #96a095; opacity: 1; }
+.auth-input-wrap input::placeholder { color: var(--muted); opacity: 1; }
 .auth-password > button { position: absolute; inset: 0 .3rem 0 auto; display: grid; place-items: center; width: 2.75rem; border: 0; border-radius: .8rem; background: transparent; color: var(--muted); }
 .auth-form .form-stack { gap: 1.2rem; }
 .auth-form .auth-submit { width: 100%; min-height: 3.5rem; margin-top: .7rem; border-radius: 1rem; }

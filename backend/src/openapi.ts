@@ -21,7 +21,10 @@ const authErrors = { '401': response('Cần đăng nhập.', 'Error') };
 const invalidInput = { '400': response('Dữ liệu không hợp lệ.', 'Error') };
 const mutationErrors = { '403': response('Origin hoặc CSRF token không hợp lệ.', 'Error') };
 const notFound = { '404': response('Không tìm thấy cây.', 'Error') };
-const authLimit = { '429': response('Vượt giới hạn yêu cầu xác thực.', 'Error') };
+const authLimit = { '429': {
+  ...response('Vượt giới hạn yêu cầu xác thực.', 'Error'),
+  headers: { 'Retry-After': { description: 'Số giây còn phải chờ.', schema: { type: 'integer', minimum: 1 } } },
+} };
 
 const uuid = { type: 'string', format: 'uuid' };
 const date = { type: 'string', format: 'date', nullable: true };
@@ -55,7 +58,7 @@ export const openapi = {
     '/chat': {
       get: {
         operationId: 'listCareChat', tags: ['Chatbot'], summary: 'Mở hội thoại', security: session,
-        responses: { '200': response('Các lượt gần nhất và cấu hình mô hình.', 'CareHistory'), ...authErrors },
+        responses: { '200': response('Các lượt gần nhất và trạng thái cấu hình mô hình, ảnh.', 'CareHistory'), ...authErrors },
       },
       post: {
         operationId: 'askCareChat', tags: ['Chatbot'], summary: 'Hỏi cách chăm cây', security: session,
@@ -80,7 +83,8 @@ export const openapi = {
       post: {
         operationId: 'sendEmailCode', tags: ['Tài khoản'], summary: 'Gửi mã xác minh email', security: session,
         parameters: [parameter('Csrf')],
-        responses: { '200': response('Mã đã gửi hoặc email đã xác minh.', 'EmailCodeStatus'), ...authErrors, ...mutationErrors, ...authLimit },
+        responses: { '200': response('Mã đã gửi hoặc email đã xác minh.', 'EmailCodeStatus'), ...authErrors, ...mutationErrors, ...authLimit,
+          '503': response('Dịch vụ gửi email chưa sẵn sàng.', 'Error') },
       },
     },
     '/auth/email-verification/confirm': {
@@ -105,6 +109,10 @@ export const openapi = {
         responses: { '200': response('Email đã xác minh và tài khoản đã được tạo.', 'Message'), ...invalidInput, ...mutationErrors, ...authLimit, '409': response('Email đã dùng.', 'Error') },
       },
     },
+    '/auth/send-verification':{post:{operationId:'sendRegistrationVerification',summary:'Gửi OTP đăng ký',tags:['Tài khoản'],requestBody:body('EmailChallengeRequest'),responses:{'200':response('Mã định danh yêu cầu.','EmailChallenge'),...authLimit,...invalidInput}}},
+    '/auth/verify-email':{post:{operationId:'verifyRegistrationEmail',summary:'Xác thực và hoàn tất đăng ký',tags:['Tài khoản'],requestBody:body('Register'),responses:{'200':response('Đã tạo tài khoản.','Message'),...authLimit,...invalidInput}}},
+    '/auth/password-reset/send':{post:{operationId:'sendPasswordReset',summary:'Yêu cầu OTP đặt lại mật khẩu',tags:['Tài khoản'],requestBody:body('EmailChallengeRequest'),responses:{'200':response('Mã định danh yêu cầu.','EmailChallenge'),...authLimit,...invalidInput}}},
+    '/auth/password-reset/confirm':{post:{operationId:'resetPassword',summary:'Đặt mật khẩu mới và thu hồi phiên',tags:['Tài khoản'],requestBody:{required:true,content:json(object({email,password:{type:'string',minLength:12,maxLength:128},challengeId:uuid,code:{type:'string',pattern:'^[0-9]{6}$'}},['email','password','challengeId','code']))},responses:{'204':{description:'Đã đổi mật khẩu.'},...authLimit,...invalidInput}}},
     '/auth/login': {
       post: {
         operationId: 'login', tags: ['Tài khoản'], summary: 'Đăng nhập',
@@ -186,9 +194,9 @@ export const openapi = {
     schemas: {
       CareQuestion: object({ question: { type: 'string', minLength: 1, maxLength: 600, example: 'Lá cà chua bị đốm nâu thì kiểm tra gì?' },
         speciesCode: { type: 'string', enum: screeningSpecies }, requestId: uuid, diagnosisId: uuid, contextDiagnosisId: uuid, plantId: uuid }, ['question']),
-      CareHistory: object({ modelEnabled: { type: 'boolean' }, items: { type: 'array', items: object({
+      CareHistory: object({ modelEnabled: { type: 'boolean' }, screeningEnabled: { type: 'boolean' }, items: { type: 'array', items: object({
         requestId: uuid, question: { type: 'string' }, diagnosisId: { ...uuid, nullable: true }, plantId: { ...uuid, nullable: true }, reply: schema('CareReply'),
-      }, ['requestId', 'question', 'diagnosisId', 'plantId', 'reply']) } }, ['modelEnabled', 'items']),
+      }, ['requestId', 'question', 'diagnosisId', 'plantId', 'reply']) } }, ['modelEnabled', 'screeningEnabled', 'items']),
       ChatScreening: object({
         id: uuid, plantId: { ...uuid, nullable: true }, status: { type: 'string', enum: ['queued', 'processing', 'completed', 'failed'] }, speciesCode,
         outcome: { type: 'string', nullable: true }, retryable: { type: 'boolean' },
@@ -211,7 +219,7 @@ export const openapi = {
         displayName: { type: 'string', minLength: 1, maxLength: 80, description: 'Tên hiển thị tùy chọn, được bỏ khoảng trắng ở đầu và cuối.' },
         phone: { type: 'string', maxLength: 32, description: 'Số Việt Nam bắt đầu 0 hoặc số quốc tế bắt đầu +.' } }, ['email', 'password', 'challengeId', 'code']),
       Login: object({ email, password: { type: 'string', format: 'password', minLength: 1, maxLength: 128 } }, ['email', 'password']),
-      User: object({ id: uuid, email, role: { type: 'string', enum: ['user', 'admin'] } }, ['id', 'email', 'role']),
+      User: object({ id: uuid, email,emailVerifiedAt:{...timestamp,nullable:true}, role: { type: 'string', enum: ['user', 'admin'] } }, ['id', 'email', 'role']),
       Session: object({ user: schema('User'), csrfToken: { type: 'string' } }, ['user', 'csrfToken']),
       Species: object({ code: speciesCode, name: { type: 'string' } }, ['code', 'name']),
       SpeciesList: object({ items: { type: 'array', items: schema('Species') } }, ['items']),

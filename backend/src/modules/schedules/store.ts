@@ -7,19 +7,21 @@ export const scheduleFields = `schedule.id, schedule.cay_nguoi_dung_id AS "plant
   schedule.tieu_de AS title, to_char(schedule.ngay_bat_dau, 'YYYY-MM-DD') AS "startDate",
   to_char(schedule.gio_hen, 'HH24:MI') AS time, schedule.loai_lap AS recurrence,
   schedule.khoang_lap AS interval, schedule.dang_bat AS active, schedule.den_han_luc AS "nextRunAt",
-  schedule.mui_gio AS timezone`;
+  schedule.mui_gio AS timezone, schedule.note, schedule.remind_before AS "remindBefore"`;
 
 export interface ScheduleItem extends ScheduleRule {
   id: string;
   plantId: string;
-  activity: 'watering' | 'fertilizing' | 'observation' | 'pruning' | 'repotting' | 'custom';
+  activity: 'watering' | 'fertilizing' | 'observation' | 'pruning' | 'repotting' | 'custom' | 'rotation' | 'misting';
   title: string;
   active: boolean;
+  note: string;
+  remindBefore: number;
   nextRunAt: Date | null;
   timezone: string;
 }
 
-export const notificationFields = `id, tieu_de AS title, noi_dung AS body, cay_nguoi_dung_id AS "plantId",
+export const notificationFields = `id, category, tieu_de AS title, noi_dung AS body, cay_nguoi_dung_id AS "plantId",
   tao_luc AS "createdAt", doc_luc AS "readAt"`;
 
 export async function scheduleTransaction<T>(pool: Pool, operation: (client: PoolClient) => Promise<T>): Promise<T> {

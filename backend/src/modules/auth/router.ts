@@ -14,6 +14,7 @@ interface User {
   id: string;
   email: string;
   role: "user" | "admin";
+  emailVerifiedAt: Date | null;
 }
 
 interface AuthContext {
@@ -119,7 +120,7 @@ export function createAuth(pool: Pool, config: Config) {
 
     const tokenHash = tokenDigest(token);
     const result = await pool.query<User>(
-      `SELECT a.id, a.email, a.vai_tro AS role
+      `SELECT a.id, a.email, a.email_xac_minh_luc AS "emailVerifiedAt", a.vai_tro AS role
        FROM sessions AS s
        JOIN accounts AS a ON a.id = s.tai_khoan_id
        WHERE s.token_bam = $1
@@ -144,15 +145,15 @@ export function createAuth(pool: Pool, config: Config) {
     next();
   };
 
-  router.post("/register/send", async (req, res) => {
+  router.post(["/register/send", "/send-verification"], async (req, res) => {
     const parsed = z.strictObject({ email: accountEmail }).safeParse(req.body);
     if (!parsed.success) throw new HttpError(400, "INVALID_INPUT", "Hãy nhập địa chỉ email hợp lệ.");
     const { email } = parsed.data;
-    const challengeId = await challenges.send({ purpose: "register", subject: "", email }, req.ip ?? "unknown");
+    const challengeId = await challenges.send({ purpose: "register", subject: "", email }, req.ip ?? "unknown", res.locals.requestId);
     res.json({ challengeId });
   });
 
-  router.post("/register", withCredentials(registration, async (_req, res, data) => {
+  router.post(["/register", "/verify-email"], withCredentials(registration, async (_req, res, data) => {
     const client = await pool.connect();
     let result: "invalid" | "duplicate" | "created";
     try {
@@ -186,9 +187,37 @@ export function createAuth(pool: Pool, config: Config) {
     res.json({ message: "Email đã xác minh. Bạn có thể đăng nhập bằng tài khoản vừa tạo." });
   }));
 
+  router.post("/password-reset/send", async (req,res) => {
+    const input = z.strictObject({email: accountEmail}).safeParse(req.body);
+    if (!input.success) throw new HttpError(400, "INVALID_INPUT", "Hãy nhập email hợp lệ.");
+    const email = input.data.email;
+    const { rows: [account] } = await pool.query("SELECT id FROM accounts WHERE email=$1 AND yeu_cau_xoa_luc IS NULL",[email]);
+    const challengeId = await challenges.send({purpose:"reset",subject:account?.id ?? "",email},req.ip ?? "unknown",res.locals.requestId);
+    res.json({challengeId});
+  });
+
+  const resetInput = z.strictObject({...emailProof,email:accountEmail,password:newPassword});
+  router.post("/password-reset/confirm", withCredentials(resetInput, async (_req,res,data) => {
+    const client = await pool.connect();
+    let accepted = false;
+    try {
+      await client.query("BEGIN");
+      const {rows:[account]} = await client.query("SELECT id FROM accounts WHERE email=$1 AND yeu_cau_xoa_luc IS NULL FOR UPDATE",[data.email]);
+      accepted = !!account && await challenges.consume(client,{purpose:"reset",subject:account.id,email:data.email},data);
+      if (accepted) {
+        await client.query("UPDATE accounts SET mat_khau_bam=$2 WHERE id=$1",[account.id,await hash(data.password,passwordOptions)]);
+        await client.query("UPDATE sessions SET thu_hoi_luc=now() WHERE tai_khoan_id=$1 AND thu_hoi_luc IS NULL",[account.id]);
+      }
+      await client.query("COMMIT");
+    } catch (error) { await client.query("ROLLBACK"); throw error; }
+    finally {client.release();}
+    if (!accepted) throw invalidEmailProof();
+    res.status(204).end();
+  }));
+
   router.post("/login", withCredentials(login, async (req, res, data) => {
     const result = await pool.query<PasswordAccount>(
-      `SELECT id, email, vai_tro AS role, mat_khau_bam AS "passwordHash"
+      `SELECT id, email, email_xac_minh_luc AS "emailVerifiedAt", vai_tro AS role, mat_khau_bam AS "passwordHash"
        FROM accounts WHERE email = $1 AND yeu_cau_xoa_luc IS NULL`,
       [data.email],
     );
@@ -219,7 +248,7 @@ export function createAuth(pool: Pool, config: Config) {
 
     res.cookie(cookieName, token, { ...cookie, maxAge: sessionDurationMs });
     const { id, email: accountEmail, role } = account;
-    res.json({ user: { id, email: accountEmail, role }, csrfToken: signToken("csrf", token) });
+    res.json({ user: { id, email: accountEmail, role, emailVerifiedAt: account.emailVerifiedAt }, csrfToken: signToken("csrf", token) });
   }));
 
   router.get("/me", requireSession, (req, res) => {
@@ -234,5 +263,11 @@ export function createAuth(pool: Pool, config: Config) {
     res.status(204).end();
   });
 
-  return { router, requireOrigin, requireSession, requireCsrf };
+  const requireVerified: RequestHandler = async (req,res,next) => {
+    await requireSession(req,res,() => {
+      if (!req.auth?.user.emailVerifiedAt) throw new HttpError(403,"EMAIL_VERIFICATION_REQUIRED","Hãy xác thực email trong Hồ sơ để sử dụng vườn cây.");
+      next();
+    });
+  };
+  return { router, requireOrigin, requireSession, requireVerified, requireCsrf };
 }

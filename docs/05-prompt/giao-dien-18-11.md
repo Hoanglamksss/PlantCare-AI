@@ -4,7 +4,7 @@ Tham chiếu do người dùng cung cấp gồm chín màn đăng nhập, đăng
 
 ## Quyết định triển khai
 
-- Dùng DM Sans, nền kem `#f7f8f2`, xanh `#286749`, chữ `#173d2b`, thẻ trắng và bo tròn. Trên mobile có năm mục Vườn cây, Chẩn đoán, Trợ lý AI, Cộng đồng và Hồ sơ. Máy tính dùng thanh điều hướng trên.
+- Dùng DM Sans cho nội dung và điều khiển, Lora cho tiêu đề lớn; cả hai được đóng gói với tập ký tự tiếng Việt. Giữ nền kem `#f7f8f2`, xanh `#286749`, chữ `#173d2b`, thẻ trắng và bo tròn. Trên mobile có năm mục Vườn cây, Chẩn đoán, Trợ lý AI, Cộng đồng và Hồ sơ. Máy tính dùng thanh điều hướng trên.
 - Trang chủ lấy cây, lần kiểm tra và nhật ký của tài khoản từ API. Danh sách Trang chủ giới hạn ba cây, nhãn `+` biểu thị còn trang sau. Chi tiết cây hỗ trợ mở từ URL `#garden?plant=<uuid>`.
 - Ảnh loài cây trên thẻ được ghi rõ là minh họa. Thư viện ảnh ghi chép và kết quả kiểm tra lấy đúng ảnh của bản ghi.
 - Các nút sửa hồ sơ mở biểu mẫu đang dùng. Đăng ký có tên hiển thị lưu vào hồ sơ trong giao dịch tạo tài khoản. Đăng nhập Google, khôi phục mật khẩu qua email, thông báo đẩy và nhắc lịch chăm sóc chưa có trong API hiện tại.

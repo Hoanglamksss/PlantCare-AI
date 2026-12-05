@@ -19,7 +19,7 @@
   line-height: 1.35;
   font-weight: 700;
   letter-spacing: -.025em;
-  color: #173d2b;
+  color: var(--ink);
 }
 
 .journal-actions {
@@ -49,8 +49,8 @@
 .plant-journal .log-list > .journal-entry {
   display: block;
   padding: 1.1rem;
-  background: #fff;
-  border: 1px solid #edf0e7;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 1.25rem;
   min-width: 0;
 }
@@ -75,11 +75,11 @@
 .journal-entry-heading strong {
   font-size: .95rem;
   font-weight: 700;
-  color: #173d2b;
+  color: var(--ink);
 }
 
 .journal-entry-heading time {
-  color: #6c7e6f;
+  color: var(--muted);
   font-size: .74rem;
 }
 
@@ -89,38 +89,38 @@
   flex: none;
   width: 2.6rem;
   height: 2.6rem;
-  color: #3f6e50;
-  background: #e9efdf;
+  color: var(--forest);
+  background: var(--pale-green);
   border-radius: .85rem;
 }
 
 .journal-activity-icon[data-activity='watering'] {
-  color: #326875;
-  background: #e9f3f6;
+  color: var(--sky-text);
+  background: var(--pale-sky);
 }
 
 .journal-activity-icon[data-activity='fertilizing'] {
-  color: #3c6547;
-  background: #e7efdc;
+  color: var(--forest);
+  background: var(--pale-green);
 }
 
 .journal-activity-icon[data-activity='observation'] {
-  color: #905239;
-  background: #faeee7;
+  color: var(--danger);
+  background: var(--surface);
 }
 
 .plant-journal .journal-entry:has(.journal-activity-icon[data-activity='watering']) {
-  border-color: #dce9ed;
+  border-color: var(--border);
 }
 
 .plant-journal .journal-entry:has(.journal-activity-icon[data-activity='observation']) {
-  border-color: #f0e2d8;
+  border-color: var(--border);
 }
 
 .plant-journal .journal-entry p {
   font-size: .88rem;
   line-height: 1.6;
-  color: #526d55;
+  color: var(--muted);
   margin-top: .5rem;
 }
 
@@ -142,12 +142,12 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   padding: 0;
-  background: #e9efdf;
+  background: var(--pale-green);
   border: 0;
   border-radius: .85rem;
   overflow: hidden;
   cursor: zoom-in;
-  color: #6c7e6f;
+  color: var(--muted);
 }
 
 .journal-gallery[data-count='1'] .journal-photo-button {
@@ -179,7 +179,7 @@
   max-height: 62vh;
   border-radius: .85rem;
   object-fit: contain;
-  background: #e9efdf;
+  background: var(--pale-green);
 }
 
 .journal-photo-picker {
@@ -207,7 +207,7 @@
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: .7rem;
-  background: #e9efdf;
+  background: var(--pale-green);
 }
 
 .journal-attachments img {
@@ -228,9 +228,9 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: #fff;
-  color: #173d2b;
-  box-shadow: 0 1px 4px #152b2550;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 4px color-mix(in srgb,var(--shadow) 31%,transparent);
   cursor: pointer;
 }
 
@@ -241,7 +241,7 @@
   align-items: center;
   gap: .4rem;
   font-size: .78rem;
-  color: #286749;
+  color: var(--forest);
 }
 
 .journal-scan-status {
@@ -250,24 +250,24 @@
   gap: .3rem;
   padding: .22rem .55rem;
   border-radius: 999px;
-  background: #e9efdf;
-  color: #286749;
+  background: var(--pale-green);
+  color: var(--forest);
   font-size: .74rem;
 }
 
 .journal-scan-status[data-status='failed'] {
-  background: #fbf1da;
-  color: #825d20;
+  background: var(--pale-amber);
+  color: var(--sun-text);
 }
 
 .journal-scan-status[data-status='processing'] {
-  background: #e9f3f6;
-  color: #326875;
+  background: var(--pale-sky);
+  color: var(--sky-text);
 }
 
 .journal-scan-status[data-status='queued'] {
-  background: #fbf1da;
-  color: #825d20;
+  background: var(--pale-amber);
+  color: var(--sun-text);
 }
 
 .plant-journal .journal-assessment {
@@ -286,24 +286,24 @@
 
 .journal-assessment time {
   font-size: .7rem;
-  color: #6c7e6f;
+  color: var(--muted);
 }
 
 .journal-scan-details {
   margin-top: .6rem;
-  color: #173d2b;
+  color: var(--ink);
 }
 
 .journal-scan-details summary {
   width: fit-content;
-  color: #905239;
+  color: var(--danger);
   cursor: pointer;
   font-size: .8rem;
   font-weight: 600;
 }
 
 .journal-scan-details :is(ul, ol) li::marker {
-  color: #ad7154;
+  color: var(--danger);
 }
 
 .journal-scan-details h3 {
@@ -325,15 +325,15 @@
   border-radius: 0;
   background: transparent;
   overflow-wrap: anywhere;
-  color: #526d55;
+  color: var(--muted);
 }
 
 .plant-journal .empty-log {
   padding: 1.1rem;
   border: 0;
   border-radius: 1.15rem;
-  background: #fff;
-  color: #6c7e6f;
+  background: var(--surface);
+  color: var(--muted);
   font-size: .85rem;
 }
 

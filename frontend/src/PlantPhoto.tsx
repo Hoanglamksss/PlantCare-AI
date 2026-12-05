@@ -13,10 +13,10 @@ const photos = {
   mint: { source: herbs, panel: 2 },
 } as const;
 
-export function PlantPhoto({ speciesCode, className = '' }: { speciesCode: string; className?: string }) {
+export function PlantPhoto({ speciesCode, plantId, className = '' }: { speciesCode: string; plantId?:string; className?: string }) {
   const crop = isCropCode(speciesCode) ? speciesCode : null;
   const photo = crop ? photos[crop] : null;
-  return <span className={`plant-photo ${className}`} data-panel={photo && 'panel' in photo ? photo.panel : undefined}>
+  return <span style={plantId ? {viewTransitionName:'plant-'+plantId}:undefined} className={`plant-photo ${className}`} data-panel={photo && 'panel' in photo ? photo.panel : undefined}>
     {photo && crop ? <img src={photo.source} alt={`Ảnh minh họa cây ${cropLabels[crop].toLowerCase()}`} loading="lazy" decoding="async" /> : <Leaf size={32} aria-hidden="true" />}
   </span>;
 }

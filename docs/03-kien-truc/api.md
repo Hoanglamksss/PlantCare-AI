@@ -1,10 +1,10 @@
-# Hợp đồng API PlantCare AI · 0.5
+# Hợp đồng API PlantCare AI · 0.5 và phần mở rộng lịch/OTP
 
-React và Swagger gọi Node.js cùng origin. JSON dùng camelCase, thời gian trả về theo ISO 8601 UTC. Các đường dẫn có tiền tố `/api/v1`. [OpenAPI](../../backend/src/openapi.ts) và router trong mã nguồn là hợp đồng thực thi; việc có route trong mã chưa thay cho bằng chứng kiểm thử môi trường. Snapshot này cập nhật theo `0001`–`0011` ngày 19/11/2026.
+React và Swagger gọi Node.js cùng origin. JSON dùng camelCase, thời gian trả về theo ISO 8601 UTC. Các đường dẫn có tiền tố `/api/v1`. [OpenAPI](../../backend/src/openapi.ts) và router trong mã nguồn là hợp đồng thực thi; việc có route trong mã chưa thay cho bằng chứng kiểm thử môi trường. Schema hiện tại gồm migration `0001`–`0017`; chưa xác nhận các migration mới trên Compose/staging ở phiên kiểm tra 05/12/2026.
 
 ## Phiên và quyền
 
-- Đăng ký nhận `email`, `password`, cùng `phone` và `displayName` tùy chọn, rồi gán `user` trên server. Tên hiển thị bỏ khoảng trắng ở đầu/cuối và dài từ 1 đến 80 ký tự. Email mới và email đã dùng nhận cùng phản hồi `200` hướng dẫn thử đăng nhập, với thời gian xử lý tương đương. Đăng ký lại giữ nguyên tài khoản và hồ sơ hiện có. API từ chối trường ngoài schema, kể cả `role`. Đăng nhập sai dùng cùng thông báo lỗi `401` cho email không tồn tại và mật khẩu sai.
+- Đăng ký gửi email tới `POST /auth/send-verification` (tương thích `POST /auth/register/send`), sau đó xác nhận mã cùng `email`, `password` và thông tin hồ sơ tùy chọn qua `POST /auth/verify-email` (tương thích `POST /auth/register`). Tên hiển thị dài 1–80 ký tự. Mã OTP có hiệu lực 10 phút, dùng một lần; challenge chỉ dùng được khi email chưa tồn tại, nhưng phản hồi gửi mã không tiết lộ trạng thái email. Tài khoản mới được xác minh trước khi tạo. API từ chối trường ngoài schema, kể cả `role`. Đăng nhập sai dùng cùng thông báo lỗi `401` cho email không tồn tại và mật khẩu sai.
 - `POST /auth/login` đặt cookie phiên ngẫu nhiên với `HttpOnly`, `Secure` trên HTTPS, `SameSite=Lax`, `Path=/` và phạm vi host hiện tại. Server lưu bản băm của token và ngày hết hạn. Đăng xuất thu hồi phiên ở server.
 - Server kiểm tra `Origin` của yêu cầu thay đổi dữ liệu từ trình duyệt, bao gồm đăng ký và đăng nhập. Các thao tác sau đăng nhập thêm `X-CSRF-Token` từ `POST /auth/login` hoặc `GET /auth/me`. API kiểm tra token gắn với phiên. Origin phải khớp chính xác APP_ORIGIN hoặc một mục trong APP_ADDITIONAL_ORIGINS, nếu có. Local dùng ngoại lệ cookie phục vụ phát triển, staging kiểm thử hành vi qua HTTPS.
 - Thiếu phiên trả `401`. Gọi API Admin bằng tài khoản User trả `403`. Tài nguyên riêng sai chủ trả `404` giống trường hợp ID không tồn tại. Admin có quyền quản trị danh mục và xem số liệu tổng hợp. API áp dụng cùng quy tắc chủ sở hữu cho tài nguyên riêng.
@@ -15,7 +15,9 @@ Mật khẩu mới có độ dài từ 12 đến 128 ký tự. Đăng ký và đ
 
 | Phương thức và đường dẫn | Quyền | Phản hồi dự kiến |
 | --- | --- | --- |
-| `POST /auth/register` · `POST /auth/login` | Công khai | `200` thông báo đăng ký chung, `200` tạo phiên khi thông tin hợp lệ |
+| `POST /auth/send-verification` · `POST /auth/register/send` | Công khai | `200` trả `challengeId` cho luồng đăng ký OTP; không tiết lộ email đã tồn tại |
+| `POST /auth/verify-email` · `POST /auth/register` | Công khai | Nhận thông tin tài khoản và OTP; `200` tạo tài khoản đã xác minh, `400` mã sai/hết hạn/đã dùng, `409` email bị đăng ký đồng thời |
+| `POST /auth/login` | Công khai | `200` tạo phiên khi thông tin hợp lệ |
 | `GET /auth/me` · `POST /auth/logout` | Có phiên | `200` hồ sơ tối thiểu và token CSRF, `204` thu hồi phiên |
 | `GET /profile` · `PATCH /profile` | Chính chủ | `200` trả hồ sơ, cập nhật `displayName` và `phone`. Giá trị `null` xóa trường tùy chọn |
 | `PATCH /profile/credentials` | Chính chủ | Nhận `currentPassword` và `email` hoặc `newPassword`. Trả `204`, thu hồi toàn bộ phiên. Mật khẩu hiện tại sai trả `403`, email đã dùng trả `409` |
@@ -43,8 +45,8 @@ Mật khẩu mới có độ dài từ 12 đến 128 ký tự. Đăng ký và đ
 | `GET /community/posts/{postId}/comments` · `POST /community/posts/{postId}/comments` | Đọc theo quyền bài; ghi khi bài đang hiển thị | Phân trang từng tầng bằng `parentId`, nhận chữ hoặc tối đa bốn ảnh |
 | `PUT /community/posts/{postId}/comments/{commentId}/like` · `DELETE /community/posts/{postId}/comments/{commentId}` | Thích: thành viên; xóa: tác giả hoặc chủ bài | Nhận `{liked}`, hoặc xóa bình luận cùng toàn bộ nhánh trả lời |
 | `GET /community/posts/{postId}/notes` · `GET /community/posts/{postId}/diagnoses` | Có phiên, cả bài và cây cho phép chia sẻ lịch sử | Lịch sử/ảnh phân trang độc lập, thu hồi ngay khi tắt chia sẻ |
-| `GET /chat` | Có phiên | Tối đa 30 lượt đã lưu và trạng thái bật mô hình |
-| `POST /chat` | Có phiên và CSRF | Hỏi đáp, tùy chọn requestId để gửi lại an toàn. diagnosisId đính kèm ảnh đã tải, contextDiagnosisId chọn ảnh cho câu hỏi tiếp nối. Phản hồi có thể có interpretation để hiển thị “Ý bạn là…” và origin để nhận biết mô hình, hướng dẫn hoặc nhật ký |
+| `GET /chat` | Có phiên | Tối đa 30 lượt đã lưu, trạng thái bật mô hình và `screeningEnabled` cho biết backend có cấu hình dịch vụ ảnh |
+| `POST /chat` | Có phiên và CSRF | Hỏi đáp chăm cây và cách dùng PlantCare, hiểu tiếng Việt không dấu, lỗi gõ và câu nối tiếp. Dùng requestId để gửi lại an toàn, diagnosisId để đính kèm ảnh và contextDiagnosisId để hỏi về một ảnh. Có thể trả lời, hỏi thêm hoặc từ chối ngoài phạm vi. Phản hồi có thể có interpretation khi cần xác nhận cách hiểu và origin để nhận biết nguồn trả lời |
 | `GET /chat/screening/{id}` | Chủ sở hữu | Trạng thái, dấu hiệu và kế hoạch theo ngày |
 | `GET /auth/email-verification` | Có phiên | Trạng thái xác minh email và cấu hình gửi mã |
 | `POST /auth/email-verification/send` | Có phiên và CSRF | Gửi mã email 6 chữ số theo hạn mức |
@@ -99,7 +101,7 @@ CRUD danh mục bệnh/hướng dẫn và dashboard vận hành vẫn là phạm
 
 ## Lịch chăm sóc và thông báo trong app
 
-Người dùng đã xác nhận triển khai lịch server. Nguồn: [router](../../backend/src/modules/schedules/router.ts), [recurrence](../../backend/src/modules/schedules/recurrence.ts), [worker](../../backend/src/modules/schedules/worker.ts), [OpenAPI](../../backend/src/modules/schedules/openapi.ts), [migration 0011](../../backend/migrations/0011_schedules.sql).
+Người dùng đã xác nhận triển khai lịch server. Nguồn: [router](../../backend/src/modules/schedules/router.ts), [recurrence](../../backend/src/modules/schedules/recurrence.ts), [worker](../../backend/src/modules/schedules/worker.ts), [OpenAPI](../../backend/src/modules/schedules/openapi.ts), [migration 0011](../../backend/migrations/0011_schedules.sql), [migration 0016](../../backend/migrations/0016_care_tasks.sql) và [migration 0017](../../backend/migrations/0017_delivery.sql).
 
 | Phương thức và đường dẫn | Hợp đồng |
 | --- | --- |
@@ -117,8 +119,34 @@ Request tạo lịch gồm `plantId`, `activity`, `title`, `startDate`, `time`, 
 
 Response lịch thêm `id,nextRunAt,timezone`. Bản này cố định `Asia/Ho_Chi_Minh` (UTC+7), không nhận timezone do client gửi. Lặp theo tháng giữ ngày gốc và dùng ngày cuối tháng ngắn. Worker chạy khoảng 10 giây/lượt, giữ PostgreSQL làm nguồn thật, khóa giao dịch chống xử lý trùng. Sau gián đoạn chỉ nhắc lần gần nhất đã đến hạn rồi tiến tới tương lai, không gửi toàn bộ các lần bỏ lỡ. Lịch một lần trong quá khứ tạo một lời nhắc rồi tắt.
 
-Thông báo trả `id,title,body,plantId,createdAt,readAt`; `unreadCount` tính toàn tài khoản và không phụ thuộc trang hiện tại. Chuông giao diện đọc từ API bằng polling, không báo đã gửi Web Push. Cây lưu trữ hoặc tài khoản bị khóa không phát sinh lời nhắc trong thời gian đó. Nhập lịch cũ từ trình duyệt dùng `clientId` chống trùng theo tài khoản và chỉ xóa bản local sau khi mọi mục nhập thành công. `clientId` đã bị xóa mềm trả `410`, không tự tạo lại.
+Thông báo trả `id,title,body,plantId,createdAt,readAt`; `unreadCount` tính toàn tài khoản và không phụ thuộc trang hiện tại. Chuông giao diện đọc từ API bằng polling 30 giây. Migration 0017 thêm tùy chọn email, thiết bị Push và hàng đợi chuyển phát; worker thử lại lỗi chuyển phát với số lần giới hạn. Cây lưu trữ hoặc tài khoản bị khóa không phát sinh lời nhắc trong thời gian đó. Nhập lịch cũ từ trình duyệt dùng `clientId` chống trùng theo tài khoản và chỉ xóa bản local sau khi mọi mục nhập thành công. `clientId` đã bị xóa mềm trả `410`, không tự tạo lại.
 
-Chưa triển khai hoàn thành/bỏ qua task, `care_occurrences`, tự ghi nhật ký từ lịch, preferences, quiet hours, timezone tùy chọn hoặc Browser Push. Không coi thông báo đã đọc là hoàn thành chăm sóc.
+Các lần lặp được mở rộng qua `GET /tasks?from&to`; trạng thái theo ngày nằm trong `task_completions` với `pending`, `done` hoặc `skipped`. Đánh dấu đã đọc thông báo không hoàn thành công việc chăm sóc. Không có bảng `care_occurrences`, không tự ghi care log khi hoàn tất, và timezone vẫn cố định `Asia/Ho_Chi_Minh`. Email/Web Push cần bật theo tài khoản và cấu hình nhà cung cấp/môi trường.
 
 **OTP đăng ký và đổi email**: POST /auth/register/send nhận email, trả challengeId. POST /auth/register yêu cầu cả challengeId và code. POST /profile/credentials/email/send cần phiên, CSRF, email mới và currentPassword. PATCH /profile/credentials cần thêm challengeId và code khi đổi email. POST /chat có thể nhận plantId của cây đang theo dõi thuộc tài khoản. Xem [pipeline và quyền](pipeline-chat-va-anh.md).
+
+Các API gửi mã đăng ký, đổi email và xác minh email trong Hồ sơ trả `429 EMAIL_CODE_LIMIT` cùng header `Retry-After` tính bằng giây khi đang trong thời gian chờ hoặc vượt hạn mức. Nếu dịch vụ email báo lỗi, API trả `503 EMAIL_DELIVERY_UNAVAILABLE` và xóa yêu cầu gửi vừa thất bại.
+
+## Nâng cấp lịch, xác thực và thông báo
+
+Các đường dẫn dưới đây có tiền tố `/api/v1`. Các thao tác ghi cần Origin hợp lệ. Các thao tác ghi sau đăng nhập cần cookie phiên và `X-CSRF-Token`. API lịch, vườn, cộng đồng, quản trị, quét và chat kiểm tra email đã xác thực ở backend. Hồ sơ và xác thực vẫn mở cho tài khoản cũ.
+
+| API | Hợp đồng |
+| --- | --- |
+| POST /auth/send-verification | Nhận email, trả challengeId. Tương thích /auth/register/send |
+| POST /auth/verify-email | Nhận email, password, challengeId, code, và thông tin hồ sơ tùy chọn. Tạo tài khoản đã xác thực. Frontend gọi /auth/login để lấy phiên. /auth/register cũ vẫn hoạt động |
+| POST /auth/password-reset/send | Nhận email, trả challengeId. Câu trả lời cho địa chỉ chưa đăng ký có cùng cấu trúc |
+| POST /auth/password-reset/confirm | Nhận email, password mới, challengeId, code. Trả 204 sau khi đổi mật khẩu và thu hồi phiên |
+| GET /profile/stats | Số cây đang theo dõi, lần chẩn đoán, bài viết của tài khoản qua plants, diagnoses, posts |
+| DELETE /profile | Yêu cầu currentPassword và phiên hiện hành. Xóa tài khoản và dữ liệu, thu dọn ảnh qua worker. Quản trị viên cuối cùng nhận 409 |
+| GET /tasks?from=2028-02-01&to=2028-02-29 | Khoảng ngày bao gồm hai đầu, tối đa 62 ngày. Trả items gồm quy tắc, date, nickname, status. Ngày theo UTC+7 |
+| POST /tasks và PATCH hoặc DELETE /tasks/{id} | Dùng cùng cấu trúc với /schedules. Thêm note tối đa 1000 ký tự, remindBefore theo phút (0, 5, 30, 60, 1440), rotation và misting |
+| PUT /tasks/{id}/occurrences/{date} | Nhận status bằng pending, done hoặc skipped. Kiểm tra ngày thực sự thuộc quy tắc và tài khoản sở hữu cây |
+| GET /tasks/weather?region=hanoi | Trả temperature và rain hiện tại, cache 15 phút. Các mã vùng là hanoi, danang, hcm |
+| POST /tasks/suggestion | Nhận plantId, region. Kiểm tra chủ cây. Dùng loài, ngày trồng và thời tiết để trả advice, source, temperature và rain |
+| GET /notifications | Phân trang theo cursor, trả unreadCount và category cho từng mục (schedule, diagnosis, community, system). plantId có thể rỗng |
+| DELETE /notifications/{id} | Xóa một mục thuộc tài khoản. Hai API PATCH đọc từng mục và đọc tất cả vẫn dùng đường dẫn cũ |
+| GET hoặc PUT /reminders/preferences | GET trả email, emailAvailable, publicKey. PUT nhận cờ email |
+| PUT /reminders/device | Nhận endpoint Push và cờ enabled để đăng ký hoặc bỏ thiết bị của phiên hiện tại |
+
+OTP là mã 6 chữ số dùng một lần, hiệu lực 10 phút. Giới hạn 5 lần sai cho mỗi mã. Lần gửi kế tiếp cách ít nhất 60 giây, tối đa 5 lượt trong cửa sổ trượt 1 giờ theo email, dùng chung cho đăng ký, xác thực, đổi email và khôi phục mật khẩu. Lỗi vượt giới hạn trả 429 và Retry-After. HMAC có ràng buộc mục đích và địa chỉ email. Mã, mật khẩu và khóa nhà cung cấp không được ghi vào log.

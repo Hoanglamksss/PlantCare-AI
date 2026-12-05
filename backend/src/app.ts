@@ -1,3 +1,4 @@
+import { deliveryRouter } from './modules/schedules/delivery.js';
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import express, { type Express } from "express";
@@ -74,7 +75,7 @@ export function createApp(config: Config, pool: Pool): Express {
          AND to_regclass('care_logs') IS NOT NULL AND to_regclass('diagnoses') IS NOT NULL
          AND to_regclass('care_log_photos') IS NOT NULL AND to_regclass('account_profiles') IS NOT NULL
          AND to_regclass('community_posts') IS NOT NULL AND to_regclass('care_schedules') IS NOT NULL
-         AND to_regclass('notifications') IS NOT NULL
+         AND to_regclass('reminder_deliveries') IS NOT NULL AND to_regclass('otp_send_history') IS NOT NULL AND to_regclass('notifications') IS NOT NULL
          AND to_regclass('chat_turns') IS NOT NULL AND to_regclass('email_verification_codes') IS NOT NULL
          AND to_regclass('account_email_challenges') IS NOT NULL
          AND (SELECT count(*) FROM pg_attribute WHERE attrelid = to_regclass('care_logs')
@@ -95,13 +96,14 @@ export function createApp(config: Config, pool: Pool): Express {
   app.use("/api/v1/auth", auth.router);
   app.use("/api/v1", createEmailVerificationRouter(pool, config.csrfSecret, auth.requireSession, auth.requireCsrf));
   app.use("/api/v1", createProfileRouter(pool, photoServices, auth.requireSession, auth.requireCsrf, uploadSlots, config.csrfSecret));
-  app.use("/api/v1", createPlantRouter(pool, auth.requireSession, auth.requireCsrf));
-  app.use("/api/v1", createCommunityRouter(pool, auth.requireSession, auth.requireCsrf, config.csrfSecret, photoServices, uploadSlots));
-  app.use("/api/v1", createAdminRouter(pool, auth.requireSession, auth.requireCsrf));
-  app.use("/api/v1", createScheduleRouter(pool, auth.requireSession, auth.requireCsrf));
-  app.use("/api/v1", createDiagnosisRouter(pool, auth.requireSession, auth.requireCsrf, photoServices, uploadSlots));
-  app.use("/api/v1", createJournalRouter(pool, photoServices, auth.requireSession, auth.requireCsrf, uploadSlots));
-  app.use("/api/v1", createChatRouter(pool, auth.requireSession, auth.requireCsrf));
+  app.use("/api/v1", createPlantRouter(pool, auth.requireVerified, auth.requireCsrf));
+  app.use("/api/v1", createCommunityRouter(pool, auth.requireVerified, auth.requireCsrf, config.csrfSecret, photoServices, uploadSlots));
+  app.use("/api/v1", createAdminRouter(pool, auth.requireVerified, auth.requireCsrf));
+  app.use("/api/v1", deliveryRouter(pool, auth.requireVerified,auth.requireCsrf));
+  app.use("/api/v1", createScheduleRouter(pool, auth.requireVerified, auth.requireCsrf));
+  app.use("/api/v1", createDiagnosisRouter(pool, auth.requireVerified, auth.requireCsrf, photoServices, uploadSlots));
+  app.use("/api/v1", createJournalRouter(pool, photoServices, auth.requireVerified, auth.requireCsrf, uploadSlots));
+  app.use("/api/v1", createChatRouter(pool, auth.requireVerified, auth.requireCsrf, Boolean(photoServices)));
   if (config.enableSwagger) mountSwagger(app);
 
   app.use((_req, _res, next) => next(new HttpError(404, "NOT_FOUND", "Không tìm thấy tài nguyên.")));

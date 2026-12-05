@@ -1,11 +1,13 @@
 # Nhật ký quyết định
 
+- 24/11: Khi người dùng đính kèm một cây đang theo dõi, chatbot đọc ghi chú quan sát và lần sàng lọc đã hoàn tất của chính cây đó để trả lời. Phản hồi về dữ liệu riêng được tạo trong backend. Khi bỏ cây, yêu cầu xem nhật ký hoặc lần tưới sẽ đề nghị đính kèm lại.
+
 | Mã | Trạng thái | Quyết định và lý do |
 | --- | --- | --- |
 | D01 | Áp dụng từ M1, mở rộng 0.5 | User mặc định và Admin cấp qua CLI vận hành. Một bảng tài khoản và kiểm tra quyền sở hữu theo từng tài nguyên. Đăng ký/hồ sơ không nhận quyền do client gửi. |
 | D02 | Áp dụng từ M1 | React web responsive, Node.js/TypeScript Modular Monolith, PostgreSQL, Python nội bộ. Tách suy luận khỏi request HTTP qua hàng đợi PostgreSQL. |
 | D03 | Chờ duyệt | Cà chua và dưa leo, mỗi loại hai bệnh đề xuất. Giới hạn phạm vi giúp nhóm thu thập đủ ảnh và kiểm chứng từng lớp. |
-| D04 | MinIO áp dụng, R2 chờ triển khai | Ảnh riêng tư qua Node.js và kho tương thích S3. Local dùng MinIO; R2 cần cấu hình môi trường thật. Hướng dẫn theo bệnh đã duyệt vẫn cần mô hình được kiểm định. |
+| D04 | MinIO local, R2 trên Render | Node.js kiểm tra quyền và tiếp nhận ảnh qua kho riêng tương thích S3. Bản online Render Free chạy Python trong cùng container, bind loopback, và lưu ảnh trong bucket Cloudflare R2 riêng tư sau khi cấp cấu hình. [Cấu hình Render và R2](../../deploy/plantcare-io-vn.md#sàng-lọc-ảnh-trên-render) |
 | D05 | Chờ duyệt | VPS Linux chạy Docker Compose, Cloudflare DNS/proxy và Full (strict), GitHub Actions + GHCR, sao lưu ngoài VPS. |
 | D06 | Chốt theo phản hồi 12/11/2026 | ERD v2 kiểm tra cùng chủ và đúng loài qua khóa ngoại ghép. MVP dùng loài User chọn. Một ảnh có tối đa một chẩn đoán, mỗi chẩn đoán có một job. Thử lại sau `failed` dùng cùng ID, ảnh và job. [Ràng buộc SQL](../04-du-lieu/rang-buoc.md) |
 | D07 | Chốt theo phản hồi 12/11/2026 | Nhật ký quản trị lưu năm trường với danh sách hành động cố định. Phản hồi chẩn đoán chuyển sang giai đoạn 2. |
@@ -23,6 +25,7 @@
 | D19 | Người dùng yêu cầu, triển khai 0.5 ngày 19/11 | Một cây có nhiều bài ngày/ghi chú/ảnh, sửa/xóa, cảm xúc và bình luận ảnh/trả lời/thích. Giữ API chia sẻ cũ làm quyền tổng. Bài mới mặc định không chia sẻ lịch sử; cần đồng ý rõ ràng. Bí danh công khai tách hồ sơ liên hệ. [Chi tiết](../03-kien-truc/cong-dong.md) |
 | D20 | Triển khai 0.5 ngày 19/11 | Admin tìm/khóa/mở tài khoản và ẩn/hiện bài, audit cùng giao dịch. Khóa thu hồi phiên; chặn tự khóa và Admin hoạt động cuối cùng. Chưa triển khai CRUD danh mục/hướng dẫn quản trị. |
 | D21 | Sửa giao diện 0.5 ngày 19/11 | Mở hồ sơ qua `#profile`, giữ tương thích `#settings`; đồng bộ trạng thái avatar khi thay/xóa. Chỉ bỏ avatar trùng trong lời chào Trang chủ, giữ header và Hồ sơ. |
+| D22 | Người dùng xác nhận 05/12/2026 | Thay phần chatbot frontend bằng dịch vụ ngoài có Supabase Auth/SSE, nhưng giữ login PlantCare và các API/database hiện có. Chatbot dùng đăng nhập Supabase riêng. Giữ Garden/PostgreSQL; khi người dùng yêu cầu tạo lịch, mirror cây đã chọn sang Supabase theo cùng UUID rồi gọi schedule API. Không sửa backend hoặc cấu hình `CHAT_MODEL_*` cũ. |
 
 Khi duyệt hoặc sửa, ghi người duyệt, ngày, lý do thay đổi và liên kết bằng chứng ngay ở mục tương ứng.
 
@@ -37,3 +40,11 @@ Lịch sử trạng thái các phiên cũ được giữ ở [lịch sử phiên
 - 23/11: dùng phân luồng theo dữ liệu cho ảnh, hướng dẫn web và lịch sử tưới. Mô hình nhận hướng dẫn đã xuất bản theo độ liên quan và trả lời bằng JSON. Giữ một hội thoại mỗi tài khoản và cải tiến giao diện chat.
 
 - 23/11: chỉ tạo tài khoản sau OTP, chỉ đổi email sau OTP gửi tới email mới. Giữ tài khoản cũ hoạt động. Chat chỉ đọc hồ sơ cây được đính kèm và thuộc người đăng nhập. Địa chỉ chính là www.plantcare.io.vn.
+
+- 23/11: API gửi OTP báo số giây còn chờ bằng `Retry-After` để giao diện khóa nút gửi lại đúng thời điểm. Khi dịch vụ email báo lỗi, xóa mã vừa tạo để người dùng có thể gửi lại trong hạn mức. [API](../03-kien-truc/api.md)
+
+- 23/11: tách biểu mẫu đổi email và đổi mật khẩu, dùng định dạng rút gọn khi hiển thị địa chỉ email. Log OTP dùng mã yêu cầu để hỗ trợ kiểm tra trên Render. Gmail thử lại sau khi làm mới access token; Resend chỉ thử lại với cùng khóa idempotency. [Kiểm tra gửi mã](../03-kien-truc/nang-cap-chat-otp.md#kiểm-tra-gửi-mã-trên-render)
+
+- 05/12/2026 · Theo yêu cầu nâng cấp, các tính năng chính yêu cầu email đã xác thực. Tài khoản cũ đăng nhập để mở Hồ sơ và xác thực. Dùng lại Gmail/Resend và trường xác thực sẵn có. Hạn mức gửi lưu trong PostgreSQL để có hiệu lực giữa các tiến trình.
+- Dùng một bảng lịch vật lý cho cả hai API để các lần cập nhật, nhập lịch cũ và worker luôn đọc cùng dữ liệu. Quy tắc tháng dùng ngày cuối tháng khi thiếu ngày tương ứng. Dùng trạng thái theo ngày để đánh dấu xong/bỏ qua mà vẫn giữ chu kỳ. Nhắc theo giờ Việt Nam, email và Push cần người dùng bật. [API](../03-kien-truc/api.md) · [Schema và rollback](../04-du-lieu/README.md)
+- Tái sử dụng ảnh, icon, router hash và component hiện có. Token sáng/tối, CSS và View Transitions thực hiện hiệu ứng. Thời tiết được lấy khi người dùng chọn khu vực, không yêu cầu vị trí thiết bị.

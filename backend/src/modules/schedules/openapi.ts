@@ -17,21 +17,22 @@ const mutation = { '403': error('Origin hoặc CSRF token không hợp lệ.'), 
 const csrf = { $ref: '#/components/parameters/Csrf' };
 const parameters = (name: string) => [{ name, in: 'path', required: true, schema: uuid }];
 const scheduleProperties = {
-  plantId: uuid, activity: { ...text, enum: ['watering', 'fertilizing', 'observation', 'pruning', 'repotting', 'custom'] },
+  plantId: uuid, activity: { ...text, enum: ['watering', 'fertilizing', 'observation', 'pruning', 'repotting', 'custom','rotation','misting'] },
   title: { ...text, minLength: 1, maxLength: 120 }, startDate: { ...text, format: 'date', pattern: '^20[0-9]{2}-[0-9]{2}-[0-9]{2}$' },
   time: { ...text, pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$' },
   recurrence: { ...text, enum: ['once', 'daily', 'weekly', 'monthly'] },
+  note: {...text,maxLength:1000}, remindBefore:{type:'integer',enum:[0,5,30,60,1440]},
   interval: { type: 'integer', minimum: 1, maximum: 365 }, active: boolean,
 };
 const schedule = object({ id: uuid, ...scheduleProperties, nextRunAt: { ...timestamp, nullable: true },
   timezone: { ...text, enum: ['Asia/Ho_Chi_Minh'] } });
-const notification = object({ id: uuid, title: text, body: text, plantId: uuid, createdAt: timestamp, readAt: { ...timestamp, nullable: true } });
+const notification = object({ id: uuid, title: text, body: text, category:{...text,enum:['schedule','diagnosis','community','system']}, plantId: {...uuid,nullable:true}, createdAt: timestamp, readAt: { ...timestamp, nullable: true } });
 const cursor = { ...text, pattern: '^[1-9][0-9]{0,18}$' };
 const page = (item: object, extra: Record<string, object> = {}) => object({
   items: { type: 'array', items: item }, nextCursor: { ...text, nullable: true }, ...extra,
 });
 
-export const schedulePaths = {
+const legacyPaths = {
   '/schedules': {
     get: {
       ...operation('Xem lịch chăm sóc của mình', 'listCareSchedules'),
@@ -41,7 +42,7 @@ export const schedulePaths = {
     post: {
       ...operation('Tạo lịch chăm sóc trên máy chủ', 'createCareSchedule'), parameters: [csrf],
       description: 'Múi giờ Asia/Ho_Chi_Minh (UTC+7). clientId tùy chọn giúp nhập lại lịch cũ an toàn. Lịch tháng giữ ngày gốc và dùng ngày cuối tháng khi cần.',
-      requestBody: body(object({ ...scheduleProperties, clientId: uuid }, Object.keys(scheduleProperties))),
+      requestBody: body(object({ ...scheduleProperties, clientId: uuid }, Object.keys(scheduleProperties).filter(k=>k!=='note' && k!=='remindBefore'))),
       responses: { '201': response('Lịch mới.', schedule), '200': response('Lịch đã có cùng clientId.', schedule), ...common, ...mutation,
         '404': error('Không tìm thấy cây của tài khoản.'), '409': error('Cây đã lưu trữ hoặc đạt giới hạn 500 lịch.'), '410': error('clientId thuộc lịch đã xóa.') },
     },
@@ -79,4 +80,35 @@ export const schedulePaths = {
       responses: { '200': response('Thông báo đã đọc.', notification), ...common, ...mutation, '404': error('Không tìm thấy thông báo.') },
     },
   },
+};
+
+const day={type:'string',format:'date'};
+const state={type:'string',enum:['pending','done','skipped']};
+export const schedulePaths = {
+  ...legacyPaths,
+  '/tasks': {
+    post:{...legacyPaths['/schedules'].post,operationId:'createCareTask'},
+    get:{...operation('Xem từng lần chăm sóc trong tối đa 62 ngày','listOccurrences'),
+      parameters:['from','to'].map(name=>({name,in:'query',required:true,schema:day})),
+      responses:{'200':response('Ngày theo giờ Việt Nam.',page(object({...schedule.properties,date:day,status:state,nickname:text}))),...common}},
+  },
+  '/tasks/{scheduleId}': {
+    parameters:parameters('scheduleId'),
+    patch:{...legacyPaths['/schedules/{scheduleId}'].patch,operationId:'updateCareTask'},
+    delete:{...legacyPaths['/schedules/{scheduleId}'].delete,operationId:'deleteCareTask'},
+  },
+  '/tasks/{id}/occurrences/{date}': {
+    parameters:[...parameters('id'),{name:'date',in:'path',required:true,schema:day}],
+    put:{...operation('Đánh dấu, bỏ qua hoặc mở lại một lần','markOccurrence'),parameters:[csrf],requestBody:body(object({status:state})),responses:{'200':response('Trạng thái đã lưu.',object({status:state})),...common,...mutation}},
+  },
+  '/tasks/suggestion': {post: {...operation('Gợi ý chăm sóc theo hồ sơ và thời tiết', 'suggestCareForPlant'),
+    parameters: [csrf], requestBody: body(object({plantId:uuid, region:{...text,enum:['hanoi','danang','hcm']}})),
+    responses:{'200':response('Gợi ý kèm nguồn và thời tiết.', object({advice:text,source:{...text,enum:['guide','model']},temperature:{type:'number'},rain:{type:'number'}})), ...common, ...mutation}}},
+  '/tasks/weather':{get:{...operation('Thời tiết hiện tại theo khu vực','getCareWeather'),parameters:[{name:'region',in:'query',required:true,schema:{...text,enum:['hanoi','danang','hcm']}}],responses:{'200':response('Nhiệt độ °C và lượng mưa mm.',object({temperature:{type:'number'},rain:{type:'number'}})),...common}}},
+  '/notifications/{id}':{parameters:parameters('id'),delete:{...operation('Xóa một thông báo','deleteNotification'),parameters:[csrf],responses:{'204':{description:'Đã xóa.'},...common,...mutation}}},
+  '/reminders/preferences':{
+    get:{...operation('Xem kênh nhắc lịch','getReminderPreferences'),responses:{'200':response('Các kênh khả dụng.',object({email:boolean,emailAvailable:boolean,publicKey:{...text,nullable:true}})),...common}},
+    put:{...operation('Bật hoặc tắt email nhắc lịch','updateReminderPreferences'),parameters:[csrf],requestBody:body(object({email:boolean})),responses:{'204':{description:'Đã lưu.'},...common,...mutation}}
+  },
+  '/reminders/device':{put:{...operation('Đăng ký hoặc bỏ thiết bị nhận nhắc','updateReminderDevice'),parameters:[csrf],requestBody:body(object({endpoint:text,enabled:boolean})),responses:{'204':{description:'Đã cập nhật.'},...common,...mutation}}},
 };
