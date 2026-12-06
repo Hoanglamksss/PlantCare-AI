@@ -3,6 +3,7 @@ import { communityPaths } from './openapi.js';
 const uuid = { type: 'string', format: 'uuid' };
 const timestamp = { type: 'string', format: 'date-time' };
 const text = { type: 'string' };
+const authorName = { ...text, description: 'Tên hiển thị do người dùng nhập trong hồ sơ; nếu chưa có thì dùng bí danh. Không trả email hoặc ID tài khoản.' };
 const boolean = { type: 'boolean' };
 const origin = { $ref: '#/components/parameters/Origin' };
 const pathId = (name: string) => ({ name, in: 'path', required: true, schema: uuid });
@@ -29,11 +30,11 @@ const reaction = { type: 'string', enum: ['heart', 'cry', 'laugh'], nullable: tr
 const reactions = object({ heart: { type: 'integer', minimum: 0 }, cry: { type: 'integer', minimum: 0 }, laugh: { type: 'integer', minimum: 0 } });
 const reactionResult = object({ reactions, myReaction: reaction });
 const post = object({ id: uuid, plantId: uuid, title: text, note: text, happenedAt: timestamp,
-  createdAt: timestamp, updatedAt: timestamp, author: text, isOwner: boolean, includeHistory: boolean,
+  createdAt: timestamp, updatedAt: timestamp, author: authorName, isOwner: boolean, includeHistory: boolean,
   isPublished: boolean, moderationHidden: boolean, photos,
   plant: object({ speciesCode: text, speciesName: text, archived: boolean }),
   reactions, myReaction: reaction, commentCount: { type: 'integer', minimum: 0 } });
-const comment = object({ id: uuid, postId: uuid, parentId: { ...uuid, nullable: true }, author: text, body: text,
+const comment = object({ id: uuid, postId: uuid, parentId: { ...uuid, nullable: true }, author: authorName, body: text,
   createdAt: timestamp, canDelete: boolean, moderationHidden: boolean, photos,
   likeCount: { type: 'integer', minimum: 0 }, liked: boolean, replyCount: { type: 'integer', minimum: 0 } });
 const cursor = { ...text, pattern: '^[1-9][0-9]{0,18}$' };

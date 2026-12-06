@@ -17,6 +17,7 @@ const rateError = { '429': error('Vượt giới hạn yêu cầu.') };
 
 const uuid = { type: 'string', format: 'uuid' };
 const text = { type: 'string' };
+const authorName = { ...text, description: 'Tên hiển thị do người dùng nhập trong hồ sơ; nếu chưa có thì dùng bí danh. Không trả email hoặc ID tài khoản.' };
 const timestamp = { ...text, format: 'date-time' };
 const boolean = { type: 'boolean' };
 const cursor = { ...text, pattern: '^[1-9][0-9]{0,18}$' };
@@ -37,9 +38,9 @@ const title = { ...text, minLength: 1, maxLength: 80 };
 const caption = { ...text, nullable: true, maxLength: 1000 };
 const commentBody = { ...text, minLength: 1, maxLength: 500 };
 const share = object({ shared: boolean, title: { ...title, nullable: true }, caption, includeHistory: boolean });
-const post = object({ id: uuid, title, caption, speciesCode: text, speciesName: text, author: text,
+const post = object({ id: uuid, title, caption, speciesCode: text, speciesName: text, author: authorName,
   commentCount: { type: 'integer', minimum: 0 }, createdAt: timestamp, isOwner: boolean, archived: boolean, includeHistory: boolean });
-const comment = object({ id: uuid, author: text, body: commentBody, createdAt: timestamp, canDelete: boolean });
+const comment = object({ id: uuid, author: authorName, body: commentBody, createdAt: timestamp, canDelete: boolean });
 const note = object({ id: uuid, activity: { ...text, enum: ['watering', 'fertilizing', 'observation'] },
   note: { ...text, nullable: true }, happenedAt: timestamp, isJournalNote: boolean,
   photoUrls: { type: 'array', items: text, maxItems: 4 } });

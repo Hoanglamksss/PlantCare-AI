@@ -67,7 +67,7 @@ export function CommunityPostEditor({ post, initialPlant, onExpired, onDismiss, 
           <label className="field">Tiêu đề<input name="title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} required placeholder="Một thay đổi nhỏ trong vườn…" /></label>
           <label className="field">Ngày và giờ<input name="happenedAt" type="datetime-local" required value={happenedAt} onChange={(event) => setHappenedAt(event.target.value)} /></label>
           <label className="field">Ghi chú<textarea name="note" value={note} onChange={(event) => setNote(event.target.value)} maxLength={4000} rows={4} placeholder="Kể về cây, cách chăm hoặc điều bạn đang băn khoăn…" /></label>
-          <CommunityMediaPicker photos={photos} onPhotos={setPhotos} existing={existing} onExisting={setExisting} disabled={busy} onError={setError} />
+          <CommunityMediaPicker photos={photos} onPhotos={setPhotos} existing={existing} onExisting={setExisting} disabled={busy} onError={setError} onExpired={onExpired} />
           <p className="field-hint">Tối đa 4 ảnh JPEG, PNG hoặc WebP. Tổng dung lượng ảnh tối đa 8 MiB.</p>
           <div className="community-consent">
             <label className="checkbox-field"><input type="checkbox" checked={includeHistory} onChange={(event) => setIncludeHistory(event.target.checked)} /> Cho thành viên xem cả nhật ký và lịch sử kiểm tra cây</label>

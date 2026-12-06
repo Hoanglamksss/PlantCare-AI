@@ -291,7 +291,7 @@ export function App() {
             <div className="header-account">
               {session.user.emailVerifiedAt && <Notifications key={session.user.id} session={session} onExpired={expireSession} />}
               <a className="account-link" href="#profile" aria-label="Hồ sơ cá nhân">
-                <AccountAvatar url={profile?.avatarUrl} />
+                <AccountAvatar url={profile?.avatarUrl} onExpired={expireSession} />
 
               </a>
               {session.user.role === 'admin' && <a className="header-admin-link" href="#admin" aria-label="Mở trang quản trị"><ShieldCheck size={21} aria-hidden="true" /></a>}

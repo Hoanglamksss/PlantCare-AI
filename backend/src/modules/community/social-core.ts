@@ -6,6 +6,7 @@ import { HttpError } from '../../errors.js';
 import { AttemptWindow } from '../auth/throttle.js';
 import type { PhotoServices } from '../media/services.js';
 import type { PhotoUploadSlots } from '../media/upload.js';
+import { communityAuthor } from './author.js';
 
 export const uuid = z.uuid().transform(value => value.toLowerCase());
 export const cursor = z.string().regex(/^[1-9]\d{0,18}$/).refine(value => BigInt(value) <= 9223372036854775807n);
@@ -74,6 +75,7 @@ export const socialJoins = `
   FROM community_posts p
   JOIN user_plants plant ON plant.id = p.cay_nguoi_dung_id AND plant.tai_khoan_id = p.tai_khoan_id
   JOIN accounts owner ON owner.id = p.tai_khoan_id
+  LEFT JOIN account_profiles owner_profile ON owner_profile.tai_khoan_id = owner.id
   JOIN community_plant_posts share ON share.cay_nguoi_dung_id = plant.id
 `;
 export const socialPublished = 'share.da_chia_se AND p.an_luc IS NULL AND owner.yeu_cau_xoa_luc IS NULL';
@@ -88,6 +90,7 @@ export interface PostRow {
   createdAt: Date;
   updatedAt: Date;
   authorId: string;
+  authorDisplayName: string | null;
   isOwner: boolean;
   includeHistory: boolean;
   isPublished: boolean;
@@ -106,6 +109,7 @@ export const postColumns = `
   p.id, p.cay_nguoi_dung_id AS "plantId", p.tieu_de AS title, p.noi_dung AS note,
   p.xay_ra_luc AS "happenedAt", p.tao_luc AS "createdAt", p.cap_nhat_luc AS "updatedAt",
   p.tai_khoan_id AS "authorId", p.tai_khoan_id = $1 AS "isOwner", p.thu_tu::text AS cursor,
+  owner_profile.ten_hien_thi AS "authorDisplayName",
   (p.chia_se_nhat_ky AND share.da_chia_se AND share.chia_se_nhat_ky AND p.an_luc IS NULL) AS "includeHistory",
   (${socialPublished}) AS "isPublished", p.an_luc IS NOT NULL AS "moderationHidden",
   species.ma AS "speciesCode", species.ten_vi AS "speciesName", plant.luu_tru_luc IS NOT NULL AS archived,
@@ -121,10 +125,14 @@ export const postColumns = `
 `;
 
 export function postResponse(row: PostRow, alias: SocialContext['alias']) {
-  const { photoIds, authorId, speciesCode, speciesName, archived, cursor: _cursor, ...post } = row;
+  const { id, plantId, title, note, happenedAt, createdAt, updatedAt, isOwner, includeHistory,
+    isPublished, moderationHidden, reactions, myReaction, commentCount, photoIds,
+    authorId, authorDisplayName, speciesCode, speciesName, archived } = row;
   return {
-    ...post, author: alias(authorId), plant: { speciesCode, speciesName, archived },
-    photos: photoIds.map(id => ({ id, url: `/api/v1/community/posts/${post.id}/photos/${id}` })),
+    id, plantId, title, note, happenedAt, createdAt, updatedAt, isOwner, includeHistory,
+    isPublished, moderationHidden, reactions, myReaction, commentCount,
+    author: communityAuthor(authorDisplayName, authorId, alias), plant: { speciesCode, speciesName, archived },
+    photos: photoIds.map(photoId => ({ id: photoId, url: `/api/v1/community/posts/${id}/photos/${photoId}` })),
   };
 }
 

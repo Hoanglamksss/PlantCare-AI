@@ -97,8 +97,10 @@ await request(privateNote.photoUrls[0], 404, { session: visitor });
 for (const photo of first.photos) await checkPhoto(photo.url, visitor);
 const publicPost = await json(firstPath, 200, { session: visitor });
 assert.equal(publicPost.isOwner, false);
-assert.match(publicPost.author, /^Người trồng /u);
-for (const field of ['email', 'phone', 'avatarUrl', 'displayName', 'nickname', 'authorId', 'ownerId', 'tai_khoan_id']) assert.ok(!(field in publicPost));
+const ownerProfile = await json('/api/v1/profile', 200, { session: owner });
+if (ownerProfile.displayName?.trim()) assert.equal(publicPost.author, ownerProfile.displayName.trim());
+else assert.match(publicPost.author, /^Người trồng /u);
+for (const field of ['email', 'phone', 'avatarUrl', 'displayName', 'nickname', 'authorId', 'authorDisplayName', 'ownerId', 'tai_khoan_id']) assert.ok(!(field in publicPost));
 await request(firstPath, 404, { method: 'PATCH', session: visitor, body: { title: 'Sửa sai chủ' } });
 await request(firstPath, 404, { method: 'DELETE', session: visitor });
 

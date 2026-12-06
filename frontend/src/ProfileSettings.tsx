@@ -1,25 +1,42 @@
 import { ReminderChannels } from './ReminderChannels';
 import { ProfileStats,Appearance } from './ProfileExtras';
 import { Skeleton } from './Feedback';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Camera, ChevronRight, ImagePlus, LockKeyhole, LogOut, Mail, UserRound } from 'lucide-react';
-import { displayError, request, type AccountProfile, type Session } from './api';
+import { displayError, request, requestBlob, type AccountProfile, type Session } from './api';
 import { ChangeEmailDialog, ChangePasswordDialog } from './AccountSecurityDialogs';
 import { maskEmail } from './email';
 import { acceptedPhotoTypes, readPhoto, usePhotoPreview, validatePhoto } from './photo';
 import { Dialog, ErrorNotice } from './ui';
 import { EmailVerification } from './EmailVerification';
+import { loadProtectedPhoto } from './protected-photo';
 import './profile.css';
 
-export function AccountAvatar({ url, className }: { url?: string | null; className?: string }) {
-  return <AvatarImage key={url} url={url} className={className} />;
+export function AccountAvatar({ url, className, onExpired }: { url?: string | null; className?: string; onExpired?: () => void }) {
+  return <AvatarImage key={url} url={url} className={className} onExpired={onExpired} />;
 }
 
-function AvatarImage({ url, className }: { url?: string | null; className?: string }) {
-  const [failed, setFailed] = useState(false);
+function AvatarImage({ url, className, onExpired }: { url?: string | null; className?: string; onExpired?: () => void }) {
+  const [image, setImage] = useState({ url: '', src: '', failed: false });
+  const local = !!url && (url.startsWith('blob:') || url.startsWith('data:image/'));
+  useEffect(() => {
+    setImage({ url: url ?? '', src: '', failed: false });
+    if (!url || local) return;
+    const task = loadProtectedPhoto(url, {
+      read: requestBlob,
+      createUrl: (blob) => URL.createObjectURL(blob),
+      revokeUrl: (src) => URL.revokeObjectURL(src),
+    }, (src) => setImage({ url, src, failed: false }), (failure) => {
+      displayError(failure, onExpired);
+      setImage({ url, src: '', failed: true });
+    });
+    return task.dispose;
+  }, [url, local, onExpired]);
+  const source = local ? url : image.url === url ? image.src : '';
+  const failed = image.url === url && image.failed;
   return <span className={`profile-avatar${className ? ` ${className}` : ''}`} aria-hidden="true">
-    {url && !failed ? <img src={url} alt="" onError={() => setFailed(true)} /> : <UserRound />}
+    {source && !failed ? <img src={source} alt="" onError={() => setImage({ url: url ?? '', src: '', failed: true })} /> : <UserRound />}
   </span>;
 }
 
@@ -95,7 +112,7 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
     {profile && <>
       <section className="profile-identity" aria-label="Thông tin tài khoản">
         <button className="profile-avatar-button" type="button" onClick={() => openEditor('avatar')} aria-label="Thay đổi ảnh đại diện">
-          <AccountAvatar url={profile.avatarUrl} className="profile-avatar-large" />
+          <AccountAvatar url={profile.avatarUrl} className="profile-avatar-large" onExpired={onExpired} />
           <span className="profile-avatar-camera"><Camera size={13} aria-hidden="true" /></span>
         </button>
         <div className="profile-identity-text">
@@ -148,7 +165,7 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
         <ErrorNotice message={error} />
         <form key={`${profile.displayName ?? ''}|${profile.phone ?? ''}`} onSubmit={(event) => void saveDetails(event)}>
           <fieldset disabled={!!action} className="form-stack">
-            <label className="field">Tên hiển thị<input name="displayName" autoComplete="nickname" maxLength={80} defaultValue={profile.displayName ?? ''} placeholder="Tên bạn muốn hiển thị" /></label>
+            <label className="field">Tên hiển thị<input name="displayName" autoComplete="nickname" maxLength={80} defaultValue={profile.displayName ?? ''} placeholder="Tên hoặc biệt danh bạn muốn hiển thị" /><small>Tên này xuất hiện trên bài viết và bình luận Cộng đồng. Bạn có thể dùng biệt danh.</small></label>
             <label className="field">Số điện thoại<input name="phone" type="tel" autoComplete="tel" maxLength={32} defaultValue={profile.phone ?? ''} placeholder="Ví dụ 0912 345 678" /></label>
             <div className="form-actions">
               <button className="button button-secondary" type="button" onClick={() => setDetailsOpen(false)}>Hủy</button>
@@ -160,7 +177,7 @@ export function ProfileSettings({ session, profile, loadError, logoutError, logg
     </Dialog>}
     {avatarOpen && profile && <Dialog title="Ảnh đại diện" busy={!!action} onDismiss={() => { setAvatarOpen(false); setFile(null); }}>
       <div className="profile-editor profile-avatar-editor">
-        <AccountAvatar url={preview || profile.avatarUrl} className="profile-avatar-preview" />
+        <AccountAvatar url={preview || profile.avatarUrl} className="profile-avatar-preview" onExpired={onExpired} />
         <ErrorNotice message={error} />
         <input hidden type="file" accept={acceptedPhotoTypes} ref={picker} aria-label="Chọn ảnh đại diện" onChange={(event) => {
               const photo = readPhoto(event.currentTarget);

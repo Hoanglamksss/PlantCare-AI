@@ -11,6 +11,7 @@ import { mountComments } from './comments.js';
 import { socialContext } from './social-core.js';
 import { mountCommunityHistory } from './history.js';
 import { publicationJoins, published } from './publication.js';
+import { communityAuthor } from './author.js';
 
 const uuid = z.uuid();
 const title = z.string().trim().min(1).max(80).refine((value) => !value.includes('\0'));
@@ -43,6 +44,7 @@ interface PostRow {
   speciesCode: string;
   speciesName: string;
   authorId: string;
+  authorDisplayName: string | null;
   commentCount: number;
   createdAt: Date;
   isOwner: boolean;
@@ -54,6 +56,7 @@ interface PostRow {
 interface CommentRow {
   id: string;
   authorId: string;
+  authorDisplayName: string | null;
   body: string;
   createdAt: Date;
   canDelete: boolean;
@@ -63,6 +66,7 @@ interface CommentRow {
 const publicPlant = `
   SELECT plant.id, post.tieu_de AS title, post.gioi_thieu AS caption,
     species.ma AS "speciesCode", species.ten_vi AS "speciesName", plant.tai_khoan_id AS "authorId",
+    owner_profile.ten_hien_thi AS "authorDisplayName",
     post.tao_luc AS "createdAt", (plant.tai_khoan_id = $1) AS "isOwner", post.thu_tu::text AS cursor,
     (plant.luu_tru_luc IS NOT NULL) AS archived, post.chia_se_nhat_ky AS "includeHistory",
     (SELECT count(*)::int FROM community_post_comments comment
@@ -70,7 +74,21 @@ const publicPlant = `
      WHERE comment.post_id = plant.id AND comment.an_luc IS NULL AND author.yeu_cau_xoa_luc IS NULL) AS "commentCount"
   ${publicationJoins}
   JOIN plant_species species ON species.id = plant.loai_cay_id
+  LEFT JOIN account_profiles owner_profile ON owner_profile.tai_khoan_id = owner.id
 `;
+
+export function legacyCommentResponse(row: CommentRow, alias: (owner: string) => string) {
+  const { id, authorId, authorDisplayName, body, createdAt, canDelete } = row;
+  return { id, author: communityAuthor(authorDisplayName, authorId, alias), body, createdAt, canDelete };
+}
+
+export function legacyPlantResponse(row: PostRow, alias: (owner: string) => string) {
+  const { id, title, caption, speciesCode, speciesName, authorId, authorDisplayName,
+    commentCount, createdAt, isOwner, archived, includeHistory } = row;
+  return { id, title, caption, speciesCode, speciesName,
+    author: communityAuthor(authorDisplayName, authorId, alias),
+    commentCount, createdAt, isOwner, archived, includeHistory };
+}
 
 function validate<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
@@ -110,13 +128,8 @@ export function createCommunityRouter(
     return `Người trồng ${suffix.toUpperCase()}`;
   }
 
-  function toComment({ id, authorId, body, createdAt, canDelete }: CommentRow) {
-    return { id, author: alias(authorId), body, createdAt, canDelete };
-  }
-
-  function toPublicPlant({ authorId, cursor: _cursor, ...post }: PostRow) {
-    return { ...post, author: alias(authorId) };
-  }
+  const toComment = (row: CommentRow) => legacyCommentResponse(row, alias);
+  const toPublicPlant = (row: PostRow) => legacyPlantResponse(row, alias);
 
   router.get('/community/plants', requireSession, async (req, res) => {
     const userId = req.auth!.user.id;
@@ -195,9 +208,11 @@ export function createCommunityRouter(
       SELECT comments.* ${publicationJoins}
       LEFT JOIN LATERAL (
         SELECT comment.id, comment.tai_khoan_id AS "authorId", comment.noi_dung AS body,
+          author_profile.ten_hien_thi AS "authorDisplayName",
           comment.tao_luc AS "createdAt", comment.thu_tu::text AS cursor, comment.thu_tu,
           (comment.tai_khoan_id = $2 OR plant.tai_khoan_id = $2) AS "canDelete"
         FROM community_post_comments comment JOIN accounts author ON author.id = comment.tai_khoan_id
+        LEFT JOIN account_profiles author_profile ON author_profile.tai_khoan_id = author.id
         WHERE comment.post_id = plant.id AND comment.an_luc IS NULL AND author.yeu_cau_xoa_luc IS NULL
           AND ($3::bigint IS NULL OR comment.thu_tu < $3)
         ORDER BY comment.thu_tu DESC LIMIT $4
@@ -220,11 +235,14 @@ export function createCommunityRouter(
       WITH target AS (
         SELECT plant.id ${publicationJoins}
         WHERE plant.id = $1 AND ${published} FOR SHARE OF post
+      ), inserted AS (
+        INSERT INTO community_post_comments (post_id, tai_khoan_id, noi_dung)
+        SELECT id, $2, $3 FROM target
+        RETURNING id, tai_khoan_id AS "authorId", noi_dung AS body, tao_luc AS "createdAt",
+          true AS "canDelete", thu_tu::text AS cursor
       )
-      INSERT INTO community_post_comments (post_id, tai_khoan_id, noi_dung)
-      SELECT id, $2, $3 FROM target
-      RETURNING id, tai_khoan_id AS "authorId", noi_dung AS body, tao_luc AS "createdAt",
-        true AS "canDelete", thu_tu::text AS cursor
+      SELECT inserted.*, author_profile.ten_hien_thi AS "authorDisplayName"
+      FROM inserted LEFT JOIN account_profiles author_profile ON author_profile.tai_khoan_id = inserted."authorId"
     `, [plantId, userId, body]);
     res.status(201).json(toComment(getPost(rows[0])));
   });

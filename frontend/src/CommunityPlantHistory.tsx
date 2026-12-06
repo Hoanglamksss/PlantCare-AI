@@ -16,14 +16,14 @@ export function CommunityPlantHistory({ postId, kind, onExpired }: { postId: str
     {(entry) => <>
       <div className="community-history-heading"><strong>{entry.isJournalNote ? 'Ghi chú' : activities[entry.activity]}</strong><time dateTime={entry.happenedAt}>{communityDateTime.format(new Date(entry.happenedAt))}</time></div>
       {entry.note && <p className="community-caption">{entry.note}</p>}
-      <CommunityPhotos photos={entry.photoUrls.map((url) => ({ id: url, url }))} />
+      <CommunityPhotos photos={entry.photoUrls.map((url) => ({ id: url, url }))} onExpired={onExpired} />
     </>}
   </SharedCollection>;
   return <SharedCollection<SharedCheck> path={path} onExpired={onExpired} empty="Cây này chưa có kết quả kiểm tra được chia sẻ.">
     {(entry) => <>
       <div className="community-history-heading"><strong>{entry.outcome ? outcomeLabels[entry.outcome] : checkLabels[entry.status]}</strong><time dateTime={entry.createdAt}>{communityDateTime.format(new Date(entry.createdAt))}</time></div>
       {entry.findings.map((finding) => <p className="community-caption" key={finding.code}><strong>{finding.label}</strong> · {finding.detail}</p>)}
-      <CommunityPhotos photos={entry.photoUrl ? [{ id: entry.id, url: entry.photoUrl }] : []} />
+      <CommunityPhotos photos={entry.photoUrl ? [{ id: entry.id, url: entry.photoUrl }] : []} onExpired={onExpired} />
     </>}
   </SharedCollection>;
 }

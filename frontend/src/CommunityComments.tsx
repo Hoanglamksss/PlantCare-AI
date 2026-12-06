@@ -94,7 +94,7 @@ function CommentBranch({ comment, postId, depth, onExpired, onChanged, onRemoved
       </header>
       {comment.moderationHidden && <p className="community-moderation">Bình luận này đang được quản trị viên ẩn.</p>}
       {comment.body && <p className="community-comment-body">{comment.body}</p>}
-      <CommunityPhotos photos={comment.photos} compact />
+      <CommunityPhotos photos={comment.photos} compact onExpired={onExpired} />
       <div className="community-comment-tools">
         <button type="button" aria-pressed={likes.liked} disabled={busy || readOnly || comment.moderationHidden} onClick={() => void like()}><Heart size={16} aria-hidden="true" fill={likes.liked ? 'currentColor' : 'none'} /> {likes.likeCount ? `${likes.likeCount} thích` : 'Thích'}</button>
         {!readOnly && !comment.moderationHidden && <button type="button" disabled={busy} onClick={() => setReplying((value) => !value)}><MessageCircle size={16} aria-hidden="true" /> Trả lời</button>}
@@ -151,7 +151,7 @@ function CommentComposer({ postId, parentId, replyingTo, onExpired, onSent, onCa
     <fieldset disabled={busy} className="form-stack">
       {replyingTo && <div className="community-reply-target"><span>Trả lời {replyingTo}</span><button type="button" className="community-icon-button" aria-label="Hủy trả lời" onClick={onCancel}><X size={16} aria-hidden="true" /></button></div>}
       <label className="field"><span>{parentId ? 'Phản hồi của bạn' : 'Bình luận của bạn'}</span><textarea rows={2} maxLength={1000} value={body} onChange={(event) => setBody(event.target.value)} placeholder="Chia sẻ kinh nghiệm hoặc gửi ảnh cây của bạn…" /></label>
-      <CommunityMediaPicker photos={photos} onPhotos={setPhotos} disabled={busy} onError={setError} />
+      <CommunityMediaPicker photos={photos} onPhotos={setPhotos} disabled={busy} onError={setError} onExpired={onExpired} />
       <ErrorNotice message={error} />
       <div className="form-actions">{onCancel && <button type="button" className="button button-secondary" onClick={onCancel}>Hủy</button>}<button type="submit" className="button button-primary" disabled={!body.trim() && !photos.length}><Send size={16} aria-hidden="true" />{busy ? 'Đang gửi…' : 'Gửi'}</button></div>
     </fieldset>

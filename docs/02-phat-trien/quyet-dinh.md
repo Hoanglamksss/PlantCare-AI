@@ -41,6 +41,8 @@
 
 | D34 | Sửa Quét theo phản hồi người dùng · 07/12/2026 | `completed`/`visual-screening-1` chỉ là worker màu lá; AI chạy ở bước riêng và lỗi/chậm có thể để ảnh thiếu kết quả. Thêm `aiStatus` và `aiAnalysis` nullable vào API, bỏ lời khuyên mẫu suy từ màu lá; Quét/nhật ký lấy AI làm kết quả. Cho phân tích lại ảnh đã lưu trên cùng ID, tách trạng thái chờ/lỗi AI, timeout 120 giây và giữ AI trước poll cũ. Bot ràng buộc JSON schema, tăng output budget và thử model dự phòng khi output hỏng/bị cắt, tối đa hai lần gọi; không vượt phản hồi bị chặn. Giữ schema và worker cũ để tương thích dữ liệu; không chạy migration. |
 
+| D35 | Sửa Cộng đồng theo phản hồi người dùng · 07/12/2026 | Ảnh riêng từng bị gán thẳng vào `img.src`, thiếu Bearer sau khi bỏ cookie auth. Tải ảnh API qua `requestBlob` và object URL, giữ kiểm tra quyền/thu hồi quyền ở backend; sửa cả các chỗ dùng chung còn lỗi như avatar và nhật ký. Thay phần bí danh của D09 theo yêu cầu hiện tên: `author` ưu tiên tên hiển thị người dùng đã đặt trong Hồ sơ, trống thì giữ bí danh; không tự dùng email/điện thoại. Ghi rõ tên hiển thị xuất hiện trên bài/bình luận; trường API giữ kiểu string, không lộ ID hoặc hồ sơ nội bộ. Không đổi schema hoặc nới quyền đọc ảnh. |
+
 Khi duyệt hoặc sửa, ghi người duyệt, ngày, lý do thay đổi và liên kết bằng chứng ngay ở mục tương ứng.
 
 Lịch sử trạng thái các phiên cũ được giữ ở [lịch sử phiên](lich-su-phien.md). Kết quả xác minh hiện tại ở [snapshot bàn giao](trang-thai.md); nguồn schema là migration thực thi. [Sơ đồ và phạm vi snapshot](../07-so-do/README.md)

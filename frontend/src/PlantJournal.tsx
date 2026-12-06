@@ -1,12 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { CalendarClock, Camera, ClipboardPenLine, Droplets, Eye, ImagePlus, Leaf, Plus, ScanLine, X } from 'lucide-react';
-import { activities, displayError, request, type CareLog, type Scan } from './api';
+import { activities, displayError, request, requestBlob, type CareLog, type Scan } from './api';
 import { usePage } from './collections';
 import { CameraCapture } from './CameraCapture';
 import { acceptedPhotoTypes, readPhoto, usePhotoPreview, validatePhoto } from './photo';
 import { Dialog, ErrorNotice } from './ui';
+import { loadProtectedPhoto } from './protected-photo';
 import './journal.css';
 
 type JournalForm = { kind: 'care' | 'note' } | { kind: 'date'; entry: CareLog };
@@ -63,7 +64,7 @@ export function PlantJournal({ plantId, archived, locked, onExpired, onScan }: S
                 </div>
                 {entry.note && <p>{entry.note}</p>}
                 {!!photos.length && <div className="journal-gallery" data-count={photos.length}>
-                  {photos.map((src, index) => <PhotoPreview key={src} photo={{ src, alt: `Ảnh nhật ký ${index + 1}` }} onOpen={setPhoto} />)}
+                  {photos.map((src, index) => <PhotoPreview key={src} photo={{ src, alt: `Ảnh nhật ký ${index + 1}` }} onOpen={setPhoto} onExpired={onExpired} />)}
                 </div>}
                 {entry.isJournalNote && <button type="button" className="text-button journal-edit-date" disabled={locked} onClick={() => setForm({ kind: 'date', entry })}>
                   <CalendarClock size={16} aria-hidden="true" /> Sửa ngày giờ
@@ -86,7 +87,7 @@ export function PlantJournal({ plantId, archived, locked, onExpired, onScan }: S
           </div>
         </div>
         <JournalCollection data={scans} name="lịch sử kiểm tra" emptyMessage="Các lần kiểm tra gắn với cây sẽ xuất hiện ở đây.">
-          {(scan) => <AssessmentEntry key={scan.id} scan={scan} onOpen={setPhoto} />}
+          {(scan) => <AssessmentEntry key={scan.id} scan={scan} onOpen={setPhoto} onExpired={onExpired} />}
         </JournalCollection>
       </section>
       {form && <JournalEntryDialog form={form} plantPath={plantPath} onExpired={onExpired} onDismiss={() => setForm(null)} onSaved={(message) => {
@@ -95,7 +96,7 @@ export function PlantJournal({ plantId, archived, locked, onExpired, onScan }: S
         logs.reload();
       }} />}
       {photo && <Dialog title="Ảnh đã lưu" busy={false} onDismiss={() => setPhoto(null)}>
-        <SavedPhoto className="journal-full-photo" photo={photo} />
+        <SavedPhoto className="journal-full-photo" photo={photo} onExpired={onExpired} />
       </Dialog>}
     </div>
   );
@@ -121,11 +122,11 @@ function JournalCollection<T>({ data, name, emptyMessage, children }: {
   </>;
 }
 
-function AssessmentEntry({ scan, onOpen }: { scan: Scan; onOpen: (photo: Photo) => void }) {
+function AssessmentEntry({ scan, onOpen, onExpired }: { scan: Scan; onOpen: (photo: Photo) => void; onExpired: () => void }) {
   const analysis = scan.aiAnalysis;
 
   return <li className="journal-entry journal-assessment">
-    <PhotoPreview photo={{ src: `/api/v1/diagnoses/${encodeURIComponent(scan.id)}/photo`, alt: 'Ảnh của lần kiểm tra cây' }} onOpen={onOpen} />
+    <PhotoPreview photo={{ src: `/api/v1/diagnoses/${encodeURIComponent(scan.id)}/photo`, alt: 'Ảnh của lần kiểm tra cây' }} onOpen={onOpen} onExpired={onExpired} />
     <div className="journal-entry-body">
       <div className="log-entry-heading">
         <strong className="journal-scan-status" data-status={scan.status}><ScanLine size={13} aria-hidden="true" /> {analysis ? 'Đã phân tích AI' : scan.status === 'completed' ? 'Chưa có phân tích AI' : scanStatuses[scan.status]}</strong>
@@ -282,16 +283,31 @@ function AttachmentPreview({ photo, index, onRemove }: { photo: File; index: num
   </>;
 }
 
-function PhotoPreview({ photo, onOpen }: { photo: Photo; onOpen: (photo: Photo) => void }) {
+function PhotoPreview({ photo, onOpen, onExpired }: { photo: Photo; onOpen: (photo: Photo) => void; onExpired: () => void }) {
   return <button type="button" className="journal-photo-button" aria-label={`Mở ${photo.alt.toLocaleLowerCase('vi-VN')}`} onClick={() => onOpen(photo)}>
-    <SavedPhoto photo={photo} />
+    <SavedPhoto photo={photo} onExpired={onExpired} />
   </button>;
 }
 
-function SavedPhoto({ photo, className }: { photo: Photo; className?: string }) {
-  const [unavailable, setUnavailable] = useState(false);
-  if (unavailable) return <span className="journal-photo-unavailable">Chưa tải được ảnh</span>;
-  return <img className={className} src={photo.src} alt={photo.alt} loading="lazy" onError={() => setUnavailable(true)} />;
+function SavedPhoto({ photo, className, onExpired }: { photo: Photo; className?: string; onExpired: () => void }) {
+  const [image, setImage] = useState({ url: '', src: '', error: '' });
+  const local = photo.src.startsWith('blob:') || photo.src.startsWith('data:image/');
+  useEffect(() => {
+    setImage({ url: photo.src, src: '', error: '' });
+    if (local) return;
+    const task = loadProtectedPhoto(photo.src, {
+      read: requestBlob,
+      createUrl: (blob) => URL.createObjectURL(blob),
+      revokeUrl: (src) => URL.revokeObjectURL(src),
+    }, (src) => setImage({ url: photo.src, src, error: '' }), (failure) => {
+      setImage({ url: photo.src, src: '', error: displayError(failure, onExpired) });
+    });
+    return task.dispose;
+  }, [photo.src, local, onExpired]);
+  const source = local ? photo.src : image.url === photo.src ? image.src : '';
+  const error = image.url === photo.src ? image.error : '';
+  if (error || !source) return <span className="journal-photo-unavailable" role="status">{error || 'Đang tải ảnh…'}</span>;
+  return <img className={className} src={source} alt={photo.alt} loading="lazy" onError={() => setImage({ url: photo.src, src: '', error: 'Chưa tải được ảnh' })} />;
 }
 
 function JournalTime({ value }: { value: string }) {

@@ -5,18 +5,20 @@ import { HttpError } from '../../errors.js';
 import { commentMissing, lockPublishedPost, pageFields, parse, postReadable, readPost, sendPage,
   socialJoins, socialPublished, text, transact, uuid, type SocialContext } from './social-core.js';
 import { readSocialInput, reserveGallery, serveCommunityPhoto, setGallery } from './social-media.js';
+import { communityAuthor } from './author.js';
 
 const inputSchema = z.strictObject({ body: text(1000).optional(), parentId: uuid.optional() });
 const pageQuery = z.strictObject({ ...pageFields, parentId: uuid.optional() });
 const likeInput = z.strictObject({ liked: z.boolean() });
 interface CommentRow {
-  id: string; postId: string; parentId: string | null; authorId: string; body: string;
+  id: string; postId: string; parentId: string | null; authorId: string; authorDisplayName: string | null; body: string;
   createdAt: Date; canDelete: boolean; photoIds: string[]; likeCount: number; liked: boolean;
   replyCount: number; cursor: string; moderationHidden: boolean;
 }
 const visibleComment = '(c.an_luc IS NULL OR c.tai_khoan_id = $1 OR p.tai_khoan_id = $1)';
 const commentColumns = `
   c.id, c.post_id AS "postId", c.parent_id AS "parentId", c.tai_khoan_id AS "authorId",
+  author_profile.ten_hien_thi AS "authorDisplayName",
   c.noi_dung AS body, c.tao_luc AS "createdAt", c.thu_tu::text AS cursor,
   (c.tai_khoan_id = $1 OR p.tai_khoan_id = $1) AS "canDelete", c.an_luc IS NOT NULL AS "moderationHidden",
   ARRAY(SELECT photo.anh_id FROM community_comment_photos photo JOIN images image ON image.id = photo.anh_id
@@ -30,12 +32,15 @@ const commentColumns = `
 const commentJoins = `${socialJoins}
   JOIN community_post_comments c ON c.post_id = p.id
   JOIN accounts author ON author.id = c.tai_khoan_id
+  LEFT JOIN account_profiles author_profile ON author_profile.tai_khoan_id = author.id
 `;
 
-function response(row: CommentRow, context: SocialContext) {
-  const { authorId, photoIds, cursor: _cursor, ...comment } = row;
+export function commentResponse(row: CommentRow, context: Pick<SocialContext, 'alias'>) {
+  const { id, postId, parentId, body, createdAt, canDelete, moderationHidden, likeCount,
+    liked, replyCount, authorId, authorDisplayName, photoIds } = row;
   return {
-    ...comment, author: context.alias(authorId),
+    id, postId, parentId, body, createdAt, canDelete, moderationHidden, likeCount, liked, replyCount,
+    author: communityAuthor(authorDisplayName, authorId, context.alias),
     photos: photoIds.map(id => ({ id, url: `/api/v1/community/posts/${row.postId}/comments/${row.id}/photos/${id}` })),
   };
 }
@@ -63,7 +68,7 @@ export function mountComments(router: Router, context: SocialContext) {
         AND c.parent_id IS NOT DISTINCT FROM $3::uuid AND ($4::bigint IS NULL OR c.thu_tu < $4)
       ORDER BY c.thu_tu DESC LIMIT $5
     `, [viewer, postId, parentId ?? null, cursor ?? null, limit + 1]);
-    sendPage(res, rows, limit, row => response(row, context));
+    sendPage(res, rows, limit, row => commentResponse(row, context));
   });
 
   router.post('/community/posts/:postId/comments', requireSession, requireCsrf, writeRate, async (req, res) => {
@@ -89,7 +94,7 @@ export function mountComments(router: Router, context: SocialContext) {
         await setGallery(client, 'comment', created.id, viewer, [], photos);
         return readComment(client, postId, created.id, viewer);
       });
-      res.status(201).json(response(row, context));
+      res.status(201).json(commentResponse(row, context));
     } finally { received.release?.(); }
   });
 

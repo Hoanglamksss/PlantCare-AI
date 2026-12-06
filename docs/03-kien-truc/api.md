@@ -46,7 +46,7 @@ Trong kết quả Quét, `status`, `outcome`, `modelVersion` và `findings` mô 
 | `POST /diagnoses/{diagnosisId}/retry` | Chủ sở hữu | `202` xếp lại chẩn đoán `failed` đủ điều kiện, trả cùng ID và `Location` |
 | `DELETE /diagnoses/{diagnosisId}` | Chủ sở hữu | `204` sau khi bỏ quyền đọc ảnh/kết quả và ghi nhận công việc xóa ảnh bền vững |
 | `GET /plants/{plantId}/share` · `PUT /plants/{plantId}/share` | Chủ sở hữu | `200` đọc hoặc đổi trạng thái chia sẻ cho cây đang theo dõi hoặc đã lưu trữ. Bài dùng `title` và `caption` do chủ cây chọn. Bật `includeHistory` để chia sẻ cả lịch sử và ảnh |
-| `GET /community/plants` | Có phiên | `200` danh sách cây được chia sẻ, kèm bí danh, loại cây và số bình luận |
+| `GET /community/plants` | Có phiên | `200` danh sách cây được chia sẻ, kèm tên hiển thị của người đăng (trống thì bí danh), loại cây và số bình luận |
 | `GET /community/plants/{plantId}` | Có phiên | `200` chi tiết bài chia sẻ và trạng thái chia sẻ lịch sử |
 | `GET /community/plants/{plantId}/notes` · `GET /community/plants/{plantId}/diagnoses` | Có phiên | `200` các trang nhật ký và lần kiểm tra khi chủ cây bật chia sẻ lịch sử. Ảnh dùng đường dẫn dưới bài cộng đồng và trả `404` khi mất quyền đọc |
 | `GET /community/plants/{plantId}/comments` · `POST /community/plants/{plantId}/comments` | Có phiên | `200` danh sách hoặc `201` bình luận về cây được chia sẻ. Nội dung gửi trong `body` |

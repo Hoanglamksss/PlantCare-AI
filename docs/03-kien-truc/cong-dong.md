@@ -16,7 +16,7 @@ photos: [{id, url}], reactions: {heart, cry, laugh},
 myReaction, commentCount
 ```
 
-`author` là bí danh; phản hồi thành viên không chứa email, điện thoại, ID chủ tài khoản, ghi chú riêng của cây hoặc ảnh hồ sơ. `plantId` chỉ dùng trong phạm vi cây đã chia sẻ, không cấp quyền gọi API riêng của chủ cây.
+Theo yêu cầu sửa ngày 07/12/2026, `author` ưu tiên tên hiển thị do người dùng đặt trong Hồ sơ (`account_profiles.ten_hien_thi` đã trim); nếu trống thì giữ bí danh người trồng. Tên được dùng cho bài viết, bình luận/trả lời và route tương thích cũ; bài của chính mình vẫn hiện tên kèm nhãn “Bạn”. Không lấy email hoặc số điện thoại làm tên thay thế. Phản hồi thành viên không chứa ID chủ tài khoản, trường hồ sơ nội bộ, ghi chú riêng của cây hoặc ảnh hồ sơ. `plantId` chỉ dùng trong phạm vi cây đã chia sẻ, không cấp quyền gọi API riêng của chủ cây.
 
 | Route | Payload và hành vi |
 | --- | --- |
@@ -50,7 +50,7 @@ Bình luận trả `id,postId,parentId,author,body,createdAt,canDelete,moderatio
 - Tạo bài mới tự bật quyền tổng; `includeHistory` mặc định false ở API và biểu mẫu. Chỉ khi chủ tích chọn rõ ràng, bài mới cho xem cả ghi chú/ảnh/kết quả hiện có cùng các mục gắn cây sau này. Tùy chọn này không công khai hồ sơ liên hệ hoặc ảnh của cây khác.
 - Lịch sử được mở khi đồng thời: cây đang cho chia sẻ, cây đang cho chia sẻ lịch sử, bài đang hiển thị và chính bài đã chọn chia sẻ lịch sử. Bài cũ không tự nhận sự đồng ý mới chỉ vì nâng cấp.
 - `GET /community/posts/{postId}/notes` và `/diagnoses` phân trang độc lập. Ảnh trả qua URL dưới chính bài: `/notes/{noteId}/photos/{photoId}` và `/diagnoses/{diagnosisId}/photo`. Từng tài nguyên phải gắn đúng cây của bài.
-- Ảnh cộng đồng được kiểm tra quyền trước và sau khi lấy object từ kho; trả `Cache-Control: private, no-store`. URL đã biết không dùng được để bỏ qua việc thu hồi quyền.
+- Ảnh cộng đồng được kiểm tra quyền trước và sau khi lấy object từ kho; trả `Cache-Control: private, no-store`. Frontend tải bytes bằng `requestBlob` kèm Bearer rồi tạo object URL cho `<img>`; không gán URL API trực tiếp hoặc token trong URL. Khi đổi ảnh/rời màn hình, hủy request và thu hồi object URL. Phiên hết hạn đi qua xử lý 401 chung; ảnh lỗi có thể thử tải lại. URL đã biết không dùng được để bỏ qua việc thu hồi quyền.
 - Migration chuyển bài chia sẻ theo cây và bình luận cũ sang mô hình mới; route `/community/plants` vẫn tương thích. `community_comments` cũ còn để chuyển tiếp, luồng đọc/ghi bình luận hiện tại dùng bảng mới để tránh hai bản dữ liệu lệch nhau.
 - Lưu trữ cây tự tắt chia sẻ theo hành vi an toàn đã có. Chủ có thể chia sẻ lại cây lưu trữ bằng hành động có chủ ý. Sửa bài không tự bỏ trạng thái bị Admin ẩn.
 

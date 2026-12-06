@@ -59,7 +59,7 @@ export function Community({ onExpired, onNavigate }: CommunityControls & { onNav
           </button>
           {post.moderationHidden && <p className="community-moderation">Bài viết này đang được quản trị viên ẩn.</p>}
           {!post.isPublished && !post.moderationHidden && <p className="community-moderation">Cây đã tắt chia sẻ. Bài viết chỉ hiển thị với bạn.</p>}
-          <CommunityPhotos photos={post.photos} onOpen={() => setSelected({ id: post.id, tab: 'post' })} />
+          <CommunityPhotos photos={post.photos} onOpen={() => setSelected({ id: post.id, tab: 'post' })} onExpired={onExpired} />
           <button type="button" className="community-plant-link" onClick={() => setSelected({ id: post.id, tab: post.includeHistory ? 'notes' : 'post' })}><Leaf size={17} aria-hidden="true" /><span>{post.plant.speciesName}{post.plant.archived ? ' · Đã lưu trữ' : ''}</span><ChevronRight size={17} aria-hidden="true" /></button>
           <div className="community-card-actions"><CommunityReactions post={post} {...controls} onChanged={() => {}} /><button type="button" className="community-comment-link" onClick={() => setSelected({ id: post.id, tab: 'post' })}><MessageCircle size={19} aria-hidden="true" />{post.commentCount} bình luận</button></div>
         </article>
@@ -71,7 +71,7 @@ export function Community({ onExpired, onNavigate }: CommunityControls & { onNav
 }
 
 function PostAuthor({ post, onEdit }: { post: CommunityPost; onEdit?: () => void }) {
-  return <header className="community-card-author"><span className="community-avatar" aria-hidden="true"><Leaf size={21} /></span><div><strong>{post.isOwner ? 'Vườn của bạn' : post.author}</strong><p><time dateTime={post.happenedAt}>{communityDateTime.format(new Date(post.happenedAt))}</time></p></div>{onEdit && <button type="button" className="community-icon-button" aria-label={`Sửa bài ${post.title}`} onClick={onEdit}><Pencil size={18} aria-hidden="true" /></button>}</header>;
+  return <header className="community-card-author"><span className="community-avatar" aria-hidden="true"><Leaf size={21} /></span><div><strong>{post.author}{post.isOwner ? ' · Bạn' : ''}</strong><p><time dateTime={post.happenedAt}>{communityDateTime.format(new Date(post.happenedAt))}</time></p></div>{onEdit && <button type="button" className="community-icon-button" aria-label={`Sửa bài ${post.title}`} onClick={onEdit}><Pencil size={18} aria-hidden="true" /></button>}</header>;
 }
 
 function CommunityPostDetail({ postId, initialTab, revision, onExpired, onEdit, onBack, onDeleted }: CommunityControls & {
@@ -123,7 +123,7 @@ function CommunityPostDetail({ postId, initialTab, revision, onExpired, onEdit, 
         {post.note && <p className="community-caption">{post.note}</p>}
         {post.moderationHidden && <p className="community-moderation">Bài viết này đang được quản trị viên ẩn.</p>}
         {!post.isPublished && !post.moderationHidden && <p className="community-moderation">Cây đã tắt chia sẻ. Chỉ bạn xem được bài viết này. Bạn có thể đổi quyền chia sẻ trong hồ sơ cây.</p>}
-        <CommunityPhotos photos={post.photos} />
+        <CommunityPhotos photos={post.photos} onExpired={onExpired} />
         <div className="community-plant-summary"><Leaf size={21} aria-hidden="true" /><div><strong>{post.plant.speciesName}</strong><p>{post.plant.archived ? 'Cây đã lưu trữ' : 'Cây đang được theo dõi'}</p></div></div>
         <div className="community-card-actions"><CommunityReactions key={`${post.id}:${post.myReaction}:${Object.values(post.reactions).join('.')}`} post={post} onExpired={onExpired} onChanged={reload} /><span className="community-meta">{post.commentCount} bình luận</span></div>
         {post.isOwner && <div className="community-owner-actions"><button type="button" className="text-button" onClick={() => onEdit(post)}><Pencil size={16} aria-hidden="true" /> Sửa bài</button><button type="button" className="text-button community-delete-action" onClick={() => setConfirmDelete(true)}><Trash2 size={16} aria-hidden="true" /> Xóa bài</button></div>}

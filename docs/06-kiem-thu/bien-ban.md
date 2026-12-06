@@ -1,5 +1,9 @@
 # Mẫu biên bản kiểm thử và phản hồi CLO2
 
+## Ảnh Bearer và tên hiển thị Cộng đồng · 07/12/2026
+
+Frontend/backend typecheck và build đạt. `test-protected-photo.mjs` 6/6 đạt với `requestBlob` thật, Auth/fetch giả: gửi Bearer/refresh, `omit`/`no-store`, chỉ cấp object URL cho ảnh, hủy request/thu hồi URL, chặn stale response, URL lạ/traversal và phản hồi không phải ảnh. Cộng đồng truyền callback hết phiên qua bài/bình luận/lịch sử/editor; avatar/nhật ký dùng chung loader và giữ preview local. `test-community-author.mjs` 7/7 đạt: tên đã nhập được ưu tiên; tên trống dùng bí danh; response và handler modern/legacy không lộ ID/email/phone/avatar hay cột trợ giúp; query vẫn lọc chủ bị khóa/xóa và quyền đọc. Smoke-community cập nhật kỳ vọng tên theo Hồ sơ test, chỉ kiểm tra cú pháp, chưa chạy DB tích hợp. Chưa nghiệm thu ảnh thật/tài khoản production; deploy và bước tiếp ở [trạng thái](../02-phat-trien/trang-thai.md).
+
 ## Quét AI và phục hồi ảnh đã lưu · 07/12/2026
 
 Backend typecheck/build và 3 test `test-scan-response.mjs` đạt: worker completed nhưng thiếu AI phải trả `aiStatus: missing`, không tự tạo lời khuyên mẫu; AI đã lưu có trạng thái riêng; quyền retry sàng lọc giữ nguyên. Frontend typecheck/build và 7 test `test-scan-analysis.mjs` đạt: phân tích lại ảnh cũ giữ ID, đọc ảnh riêng/tải cây thiếu, lỗi model không lưu, chỉ thành công sau lưu, poll cũ không xóa AI và abort không bắt đầu bước tiếp. Bot có 7 test scan mới và 5 test chat cũ đạt, gồm schema/image payload, fallback cho JSON hỏng/truncated/shape, empty response lỗi, phản hồi bị chặn và cây không có quyền. Probe model thật dùng JPEG hình học giả lập, không dữ liệu người dùng, trả HTTP 200 JSON đúng shape/mức chắc chắn thấp sau lần gọi đầu 503. Chưa kiểm tra chất lượng phân tích ảnh thật hay luồng tài khoản production; deploy và phần còn mở ở [trạng thái](../02-phat-trien/trang-thai.md).

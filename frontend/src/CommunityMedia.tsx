@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Camera, ImagePlus, X } from 'lucide-react';
+import { displayError, requestBlob } from './api';
+import { loadProtectedPhoto } from './protected-photo';
 import { acceptedPhotoTypes, usePhotoPreview, validatePhoto } from './photo';
 import { Dialog } from './ui';
 import type { CommunityPhoto } from './communityTypes';
@@ -8,21 +10,22 @@ const maxPhotos = 4;
 const maxBytes = 8 * 1024 * 1024;
 const fileKey = (file: File) => `${file.name}:${file.size}:${file.lastModified}`;
 
-export function CommunityPhotos({ photos, onOpen, compact = false }: {
+export function CommunityPhotos({ photos, onOpen, compact = false, onExpired }: {
   photos: CommunityPhoto[];
   onOpen?: () => void;
   compact?: boolean;
+  onExpired: () => void;
 }) {
   const [selected, setSelected] = useState<CommunityPhoto | null>(null);
   if (!photos.length) return null;
   return <>
     <div className={`community-photo-grid${compact ? ' community-photo-grid--compact' : ''}`} data-count={photos.length}>
       {photos.map((photo, index) => <button type="button" key={photo.id} onClick={onOpen ?? (() => setSelected(photo))} aria-label={`Mở ảnh ${index + 1}`}>
-        <CommunityImage url={photo.url} alt={`Ảnh được chia sẻ ${index + 1}`} />
+        <CommunityImage url={photo.url} alt={`Ảnh được chia sẻ ${index + 1}`} onExpired={onExpired} />
       </button>)}
     </div>
     {selected && <Dialog title="Ảnh được chia sẻ" busy={false} onDismiss={() => setSelected(null)}>
-      <CommunityImage key={selected.id} url={selected.url} alt="Ảnh được chia sẻ đang mở" full />
+      <CommunityImage key={selected.id} url={selected.url} alt="Ảnh được chia sẻ đang mở" full onExpired={onExpired} />
       {photos.length > 1 && <div className="community-photo-switch" aria-label="Chọn ảnh">
         {photos.map((photo, index) => <button type="button" key={photo.id} aria-pressed={photo.id === selected.id} onClick={() => setSelected(photo)}>{index + 1}</button>)}
       </div>}
@@ -30,19 +33,35 @@ export function CommunityPhotos({ photos, onOpen, compact = false }: {
   </>;
 }
 
-export function CommunityImage({ url, alt, full = false }: { url: string; alt: string; full?: boolean }) {
-  const [failedUrl, setFailedUrl] = useState('');
-  if (failedUrl === url) return <span className="community-photo-unavailable">Ảnh hiện không khả dụng</span>;
-  return <img className={full ? 'community-photo-full' : undefined} src={url} alt={alt} loading="lazy" onError={() => setFailedUrl(url)} />;
+export function CommunityImage({ url, alt, full = false, onExpired }: { url: string; alt: string; full?: boolean; onExpired: () => void }) {
+  const [version, setVersion] = useState(0);
+  const [photo, setPhoto] = useState({ url: '', src: '', error: '' });
+  useEffect(() => {
+    setPhoto({ url, src: '', error: '' });
+    const task = loadProtectedPhoto(url, {
+      read: requestBlob,
+      createUrl: (blob) => URL.createObjectURL(blob),
+      revokeUrl: (src) => URL.revokeObjectURL(src),
+    }, (src) => setPhoto({ url, src, error: '' }), (error) => {
+      setPhoto({ url, src: '', error: displayError(error, onExpired) });
+    });
+    return task.dispose;
+  }, [url, version, onExpired]);
+  if (photo.url !== url || (!photo.src && !photo.error)) {
+    return <span className="community-photo-unavailable" role="status">Đang tải ảnh…</span>;
+  }
+  if (photo.error) return <span className="community-photo-unavailable" role="status">{photo.error}{full && <button type="button" className="text-button" onClick={() => setVersion((value) => value + 1)}>Thử tải lại</button>}</span>;
+  return <img className={full ? 'community-photo-full' : undefined} src={photo.src} alt={alt} loading="lazy" onError={() => setPhoto({ url, src: '', error: 'Không đọc được ảnh này. Hãy thử tải lại.' })} />;
 }
 
-export function CommunityMediaPicker({ photos, onPhotos, existing = [], onExisting, disabled, onError }: {
+export function CommunityMediaPicker({ photos, onPhotos, existing = [], onExisting, disabled, onError, onExpired }: {
   photos: File[];
   onPhotos: (photos: File[]) => void;
   existing?: CommunityPhoto[];
   onExisting?: (photos: CommunityPhoto[]) => void;
   disabled: boolean;
   onError: (message: string) => void;
+  onExpired: () => void;
 }) {
   const library = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -64,7 +83,7 @@ export function CommunityMediaPicker({ photos, onPhotos, existing = [], onExisti
   return <div className="community-media-picker">
     {!!count && <ul className="community-attachments">
       {existing.map((photo, index) => <li key={photo.id}>
-        <CommunityImage url={photo.url} alt={`Ảnh đã lưu ${index + 1}`} />
+        <CommunityImage url={photo.url} alt={`Ảnh đã lưu ${index + 1}`} onExpired={onExpired} />
         <button type="button" disabled={disabled} aria-label={`Bỏ ảnh đã lưu ${index + 1}`} onClick={() => onExisting?.(existing.filter((item) => item.id !== photo.id))}><X size={15} aria-hidden="true" /></button>
       </li>)}
       {photos.map((photo, index) => <li key={fileKey(photo)}>
