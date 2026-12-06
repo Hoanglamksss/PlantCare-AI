@@ -4,7 +4,7 @@ PostgreSQL giữ tài khoản, danh mục, nhật ký, chẩn đoán và công v
 
 [Ràng buộc SQL](rang-buoc.md) · [Vòng đời dữ liệu](vong-doi-du-lieu.md) · [Hợp đồng API](../03-kien-truc/api.md)
 
-[Ảnh sơ đồ bản 0.5](../07-so-do/README.md) là snapshot lịch sử dựng ngày 19/11/2026 từ metadata PostgreSQL đã áp dụng `0001`–`0011`; sơ đồ chưa thể hiện phần mở rộng `0012`–`0018`. Migration mới nhất trong mã là `0018`, bổ sung liên kết Supabase Auth mà không xóa tài khoản, OTP cũ, phiên hay dữ liệu nghiệp vụ. Chưa xác nhận migration trên staging. Kết quả kiểm tra hiện tại ghi ở [trạng thái](../02-phat-trien/trang-thai.md). [Bản nháp thiết kế cũ](du-thao/README.md) chỉ để tham khảo lịch sử.
+[Ảnh sơ đồ bản 0.5](../07-so-do/README.md) là snapshot lịch sử dựng ngày 19/11/2026 từ metadata PostgreSQL đã áp dụng `0001`–`0011`; sơ đồ chưa thể hiện các phần mở rộng sau đó. Migration mới nhất trong mã là `0019`, bổ sung cache thời tiết và backoff nhà cung cấp; chỉ lưu dữ liệu vận hành, không thay đổi tài khoản hoặc dữ liệu nghiệp vụ. Chưa xác nhận migration trên staging. Kết quả kiểm tra hiện tại ghi ở [trạng thái](../02-phat-trien/trang-thai.md). [Bản nháp thiết kế cũ](du-thao/README.md) chỉ để tham khảo lịch sử.
 
 Các migration bổ sung sau ERD v2 gồm [0002](../../backend/migrations/0002_community.sql) cho cộng đồng, [0003](../../backend/migrations/0003_symptom_screening.sql) cho kết quả sàng lọc, [0004](../../backend/migrations/0004_home_crops.sql) cho ba loài cây và [0005](../../backend/migrations/0005_journal_photos.sql) cho nhật ký ảnh. [0006](../../backend/migrations/0006_journal_gallery.sql) chuyển ảnh cũ từ `care_logs.anh_id` sang `care_log_photos`. Khóa ngoại ghép giữ ghi chú và từng ảnh cùng chủ, vị trí từ 0 đến 3 xác định thứ tự.
 
@@ -22,6 +22,7 @@ Các migration bổ sung sau ERD v2 gồm [0002](../../backend/migrations/0002_c
 | [0016 · Lịch theo lần](../../backend/migrations/0016_care_tasks.sql) | Đổi bảng vật lý thành `care_tasks`, giữ view tương thích `care_schedules`, thêm `task_completions` theo ngày. |
 | [0017 · Kênh nhắc](../../backend/migrations/0017_delivery.sql) | Thêm tùy chọn email, thiết bị Push và hàng đợi chuyển phát có retry. |
 | [0018 · Supabase Auth](../../backend/migrations/0018_supabase_auth.sql) | Thêm `accounts.supabase_user_id` duy nhất và cho phép password hash cũ là `NULL` cho JIT user mới. Không xóa bảng/dữ liệu cũ. |
+| [0019 · Cache thời tiết](../../backend/migrations/0019_weather_cache.sql) | Lưu cache theo khu vực và backoff theo nhà cung cấp trong PostgreSQL để dùng qua lần khởi động lại; chỉ lưu dữ liệu tạm thời. |
 
 ## Sơ đồ nền tảng ERD v2 rút gọn
 
@@ -216,12 +217,13 @@ Migration 0013 thêm account_email_challenges (OTP theo mục đích, email và 
 | 0016 | Chuyển bảng cũ thành care_tasks, giữ nguyên id, các khóa ngoại và lịch hiện có. View care_schedules duy trì đường đọc/ghi cũ. start_at và recurrence_rule suy ra từ quy tắc theo UTC+7. task_completions khóa chính (task_id,date), phân biệt done và skipped |
 | 0017 | reminder_preferences lưu tùy chọn email. push_devices lưu endpoint theo thiết bị. reminder_deliveries lưu từng lượt chuyển phát, lease và số lần thử. Khi xóa thông báo hoặc thiết bị, các lượt liên quan được thu hồi |
 | 0018 | accounts.supabase_user_id liên kết tài khoản PostgreSQL với UUID `sub` của Supabase Auth, có UNIQUE constraint. `mat_khau_bam` có thể NULL cho tài khoản JIT. Các bảng OTP/session cũ và dữ liệu liên quan được giữ nguyên, không còn dùng để xác thực request |
+| 0019 | weather_cache lưu bản ghi theo khu vực và nhà cung cấp; weather_provider_backoff lưu thời hạn chờ theo nhà cung cấp. Đây là cache vận hành, không chứa dữ liệu người dùng |
 
 ### Quay lui
 
 Dùng bản sao staging để diễn tập. Sao lưu trước khi đổi phiên bản. Script down loại bỏ thông tin chỉ có trong schema mới, gồm trạng thái từng lần lặp, cài đặt nhắc và loại thông báo mới. Nhắc mặc định và lịch cũ được giữ. Các loại công việc mới chuyển về custom.
 
-Chờ worker thu dọn hết ảnh không có chủ trước khi quay lui 0015. Dừng backend/worker để ngăn ghi mới. Chạy từng tệp trong `backend/migrations/down` theo thứ tự 0017, 0016, 0015, 0014. Ví dụ với Compose local, lệnh dưới đây chạy rollback 0017. Thay tên bằng tệp của từng mốc còn lại rồi chạy ứng dụng của phiên bản đích.
+Chờ worker thu dọn hết ảnh không có chủ trước khi quay lui 0015. Dừng backend/worker để ngăn ghi mới. Có thể chạy down `0019_weather_cache.sql` trước khi quay lui backend; thao tác chỉ xóa cache thời tiết và trạng thái backoff. Với các mốc cũ, chạy từng tệp trong `backend/migrations/down` theo thứ tự 0017, 0016, 0015, 0014. Ví dụ với Compose local, lệnh dưới đây chạy rollback 0017. Thay tên bằng tệp của từng mốc còn lại rồi chạy ứng dụng của phiên bản đích.
 
 ```powershell
 Get-Content -Raw -Encoding utf8 backend/migrations/down/0017_delivery.sql | docker compose exec -T postgres psql -U plantcare -d plantcare -v ON_ERROR_STOP=1

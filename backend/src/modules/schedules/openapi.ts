@@ -84,6 +84,7 @@ const legacyPaths = {
 
 const day={type:'string',format:'date'};
 const state={type:'string',enum:['pending','done','skipped']};
+const weatherProvider={...text,enum:['open-meteo','met-no']};
 export const schedulePaths = {
   ...legacyPaths,
   '/tasks': {
@@ -103,8 +104,8 @@ export const schedulePaths = {
   },
   '/tasks/suggestion': {post: {...operation('Gợi ý chăm sóc theo hồ sơ và thời tiết', 'suggestCareForPlant'),
     parameters: [origin], requestBody: body(object({plantId:uuid, region:{...text,enum:['hanoi','danang','hcm']}})),
-    responses:{'200':response('Gợi ý kèm nguồn và thời tiết.', object({advice:text,source:{...text,enum:['guide','model']},temperature:{type:'number'},rain:{type:'number'}})), ...common, ...mutation}}},
-  '/tasks/weather':{get:{...operation('Thời tiết hiện tại theo khu vực','getCareWeather'),parameters:[{name:'region',in:'query',required:true,schema:{...text,enum:['hanoi','danang','hcm']}}],responses:{'200':response('Nhiệt độ °C và lượng mưa mm.',object({temperature:{type:'number'},rain:{type:'number'}})),...common}}},
+    responses:{'200':response('Gợi ý kèm nguồn và thời tiết.', object({advice:text,source:{...text,enum:['guide','model']},temperature:{type:'number'},rain:{type:'number'},provider:weatherProvider})), ...common, ...mutation}}},
+  '/tasks/weather':{get:{...operation('Thời tiết hiện tại theo khu vực','getCareWeather'),parameters:[{name:'region',in:'query',required:true,schema:{...text,enum:['hanoi','danang','hcm']}}],responses:{'200':response('Nhiệt độ °C, lượng mưa mm và nhà cung cấp.',object({temperature:{type:'number'},rain:{type:'number'},provider:weatherProvider})),...common}}},
   '/notifications/{id}':{parameters:parameters('id'),delete:{...operation('Xóa một thông báo','deleteNotification'),parameters:[origin],responses:{'204':{description:'Đã xóa.'},...common,...mutation}}},
   '/reminders/preferences':{
     get:{...operation('Xem kênh nhắc lịch','getReminderPreferences'),responses:{'200':response('Các kênh khả dụng.',object({email:boolean,emailAvailable:boolean,publicKey:{...text,nullable:true}})),...common}},

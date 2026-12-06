@@ -1,6 +1,6 @@
 # Hợp đồng API PlantCare AI · Supabase Auth
 
-React/Vite gọi Node.js backend theo các đường dẫn `/api/v1`; JSON dùng camelCase, thời gian trả về theo ISO 8601 UTC. [OpenAPI](../../backend/src/openapi.ts) và router trong mã nguồn là hợp đồng thực thi. Migration `0018_supabase_auth.sql` chỉ thêm mapping Supabase vào tài khoản và cho phép password hash rỗng; không xóa bảng hoặc dữ liệu.
+React/Vite gọi Node.js backend theo các đường dẫn `/api/v1`; JSON dùng camelCase, thời gian trả về theo ISO 8601 UTC. [OpenAPI](../../backend/src/openapi.ts) và router trong mã nguồn là hợp đồng thực thi. Migration `0019_weather_cache.sql` chỉ thêm cache thời tiết và backoff nhà cung cấp; không đổi dữ liệu nghiệp vụ.
 
 ## API của dịch vụ plant-bot
 
@@ -139,8 +139,8 @@ Các đường dẫn dưới đây có tiền tố `/api/v1`. Mọi thao tác gh
 | GET /tasks?from=2028-02-01&to=2028-02-29 | Khoảng ngày bao gồm hai đầu, tối đa 62 ngày. Trả items gồm quy tắc, date, nickname, status. Ngày theo UTC+7 |
 | POST /tasks và PATCH hoặc DELETE /tasks/{id} | Dùng cùng cấu trúc với /schedules. Thêm note tối đa 1000 ký tự, remindBefore theo phút (0, 5, 30, 60, 1440), rotation và misting |
 | PUT /tasks/{id}/occurrences/{date} | Nhận status bằng pending, done hoặc skipped. Kiểm tra ngày thực sự thuộc quy tắc và tài khoản sở hữu cây |
-| GET /tasks/weather?region=hanoi | Trả temperature và rain hiện tại, cache 15 phút. Gọi Open-Meteo với timeout 8 giây và thử lại một lần khi timeout/lỗi mạng/HTTP 5xx. Các mã vùng là hanoi, danang, hcm |
-| POST /tasks/suggestion | Nhận plantId, region. Kiểm tra chủ cây. Dùng loài, ngày trồng và thời tiết để trả advice, source, temperature và rain |
+| GET /tasks/weather?region=hanoi | Trả temperature, rain và provider (`open-meteo` hoặc `met-no`). Cache PostgreSQL: Open-Meteo 15 phút; MET Norway ít nhất 3 giờ và không ngắn hơn `Expires`, gửi `If-Modified-Since` khi có `Last-Modified`. Open-Meteo timeout 8 giây, thử lại một lần với lỗi mạng/timeout/HTTP 5xx; HTTP 429 dùng MET Norway fallback và tôn trọng `Retry-After`. Mã vùng: hanoi, danang, hcm |
+| POST /tasks/suggestion | Nhận plantId, region. Kiểm tra chủ cây. Dùng loài, ngày trồng và thời tiết để trả advice, source, temperature, rain và provider. UI ghi nguồn dữ liệu cùng giấy phép CC BY 4.0 |
 | GET /notifications | Phân trang theo cursor, trả unreadCount và category cho từng mục (schedule, diagnosis, community, system). plantId có thể rỗng |
 | DELETE /notifications/{id} | Xóa một mục thuộc tài khoản. Hai API PATCH đọc từng mục và đọc tất cả vẫn dùng đường dẫn cũ |
 | GET hoặc PUT /reminders/preferences | GET trả email, emailAvailable, publicKey. PUT nhận cờ email |

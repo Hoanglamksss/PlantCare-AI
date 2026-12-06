@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import { request, displayError, type Plant } from './api';
 import { Card, Skeleton } from './Feedback';
 import { ErrorNotice } from './ui';
-type Suggestion = { temperature: number; rain: number; advice: string; source: 'guide' | 'model' };
+type Suggestion = {
+  temperature: number;
+  rain: number;
+  provider: 'open-meteo' | 'met-no';
+  advice: string;
+  source: 'guide' | 'model';
+};
 
 export function CareSuggestion({
   plants,
@@ -42,5 +48,5 @@ export function CareSuggestion({
     <label className="field">Thời tiết khu vực<select value={region} onChange={e => setRegion(e.target.value)}><option value="">Chọn khu vực</option><option value="hanoi">Hà Nội</option><option value="danang">Đà Nẵng</option><option value="hcm">TP. Hồ Chí Minh</option></select></label></div>
     {region && !weather && !error && <Skeleton label="Đang tải thời tiết" />}{error && <><ErrorNotice message={error} /><button className="text-button" onClick={() => retry(v => v + 1)}>Thử lại thời tiết</button></>}
     <p><strong>{plant.nickname} · {plant.speciesName}</strong></p><p>{weather?.advice ?? (!region ? 'Chọn khu vực để nhận gợi ý phù hợp với cây hôm nay.' : '')}</p>
-    {weather && <small>{weather.source === 'guide' ? 'Hướng dẫn có sẵn' : 'Trợ lý AI'} · Open-Meteo · {weather.temperature} °C · Mưa {weather.rain} mm</small>}</Card>;
+    {weather && <small>{weather.source === 'guide' ? 'Hướng dẫn có sẵn' : 'Trợ lý AI'} · Dữ liệu từ <a href={weather.provider === 'met-no' ? 'https://api.met.no/' : 'https://open-meteo.com/'} target="_blank" rel="noreferrer">{weather.provider === 'met-no' ? 'MET Norway' : 'Open-Meteo'}</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>) · {weather.temperature} °C · Mưa {weather.rain} mm</small>}</Card>;
 }

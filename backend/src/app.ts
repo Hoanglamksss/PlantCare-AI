@@ -75,7 +75,8 @@ export function createApp(config: Config, pool: Pool): Express {
          AND to_regclass('care_log_photos') IS NOT NULL AND to_regclass('account_profiles') IS NOT NULL
          AND to_regclass('community_posts') IS NOT NULL AND to_regclass('care_schedules') IS NOT NULL
          AND to_regclass('reminder_deliveries') IS NOT NULL AND to_regclass('notifications') IS NOT NULL
-         AND to_regclass('chat_turns') IS NOT NULL
+         AND to_regclass('chat_turns') IS NOT NULL AND to_regclass('weather_cache') IS NOT NULL
+         AND to_regclass('weather_provider_backoff') IS NOT NULL
          AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('accounts')
               AND NOT attisdropped AND attname = 'supabase_user_id')
          AND (SELECT count(*) FROM pg_attribute WHERE attrelid = to_regclass('care_logs')
