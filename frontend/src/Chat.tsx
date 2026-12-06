@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  BookOpen, Check, Clock3, Leaf, MessageCircle, Plus, Send, Sprout, ThumbsDown,
-  ThumbsUp, X,
+  BookOpen, CalendarClock, Check, Clock3, Leaf, MessageCircle, Plus, Send, Sprout,
+  ThumbsDown, ThumbsUp, Trash2, X,
 } from 'lucide-react';
-import { cropLabels, displayError, request, type CropCode, type Plant, type Session as PlantCareSession } from './api';
+import { cropLabels, displayError, request, type CropCode, type Page, type Plant, type Session as PlantCareSession } from './api';
 import { usePage } from './collections';
 import {
-  ChatApiError, createCareSchedule, sendFeedback, streamChat,
-  type ChatSource,
+  ChatApiError, generateCarePlan, sendFeedback, streamChat,
+  type CarePlanSuggestion, type ChatSource,
 } from './chat-api';
 import {
-  listConversations, listReminders, loadMessages, setReminderDone, syncPlant, syncPlantForSchedule,
-  type Conversation, type Reminder, type StoredMessage,
+  deleteAllConversations, deleteConversation, listConversations, loadMessages, syncPlant,
+  syncPlantForSchedule, type Conversation, type StoredMessage,
 } from './chat-data';
 import { chatPhotoError, prepareChatPhoto } from './chat-photo';
 import { getSupabaseClient, SupabaseSetupError } from './supabase';
-import { ErrorNotice } from './ui';
+import { Dialog, ErrorNotice } from './ui';
 import './chat.css';
 
 type UiMessage = {
@@ -31,6 +31,17 @@ type UiMessage = {
   streaming?: boolean;
   failure?: string;
   retryable?: boolean;
+};
+type PreviewItem = CarePlanSuggestion & { clientId: string; selected: boolean; time: string };
+type SchedulePreview = { plant: Plant; items: PreviewItem[]; saveStarted: boolean };
+type UpcomingTask = {
+  id: string;
+  plantId: string;
+  title: string;
+  time: string;
+  date: string;
+  status: 'pending' | 'done' | 'skipped';
+  nickname: string;
 };
 
 type RetryPayload = {
@@ -97,8 +108,31 @@ function getOptionalPosition(): Promise<{ lat: number; lon: number } | undefined
 }
 
 function localDate(date: string) {
-  const parsed = new Date(`${date}T12:00:00`);
-  return Number.isNaN(parsed.getTime()) ? date : new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(parsed);
+  const parsed = new Date(`${date}T12:00:00+07:00`);
+  return Number.isNaN(parsed.getTime())
+    ? date
+    : new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' }).format(parsed);
+}
+
+function vietnamToday() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  return `${parts.find((part) => part.type === 'year')?.value}-${parts.find((part) => part.type === 'month')?.value}-${parts.find((part) => part.type === 'day')?.value}`;
+}
+
+function dateAfter(date: string, days: number) {
+  const value = new Date(`${date}T00:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+function scheduleTitle(title: string, plantName: string) {
+  const suffix = ` · ${plantName}`;
+  return `${title.slice(0, Math.max(1, 120 - suffix.length))}${suffix}`;
 }
 
 export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
@@ -130,7 +164,6 @@ export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
   const cameraRef = useRef<HTMLInputElement>(null);
   const activeRequest = useRef<ActiveRequest | null>(null);
   const retryPayloads = useRef(new Map<string, RetryPayload>());
-  const notifiedReminders = useRef(new Set<string>());
   const feedbackInFlight = useRef(new Set<string>());
   const scheduleInFlight = useRef(new Set<string>());
   const [messages, setMessages] = useState<UiMessage[]>([]);
@@ -140,21 +173,23 @@ export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const [historyActionBusy, setHistoryActionBusy] = useState(false);
+  const [conversationToDelete, setConversationToDelete] = useState<Conversation | null>(null);
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
   const [question, setQuestion] = useState(initialCrop ? `Mình muốn hỏi thêm về ${cropLabels[initialCrop]}.` : '');
   const [photo, setPhoto] = useState<File | null>(null);
   const [includeLocation, setIncludeLocation] = useState(false);
   const [locationNotice, setLocationNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [reminders, setReminders] = useState<Reminder[]>([]);
-  const [remindersLoading, setRemindersLoading] = useState(false);
-  const [remindersError, setRemindersError] = useState('');
+  const [upcomingTasks, setUpcomingTasks] = useState<UpcomingTask[]>([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [tasksError, setTasksError] = useState('');
   const [scheduleBusyPlant, setScheduleBusyPlant] = useState('');
   const [scheduleNotice, setScheduleNotice] = useState('');
-  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>(
-    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
-  );
-  const [notificationNotice, setNotificationNotice] = useState('');
+  const [schedulePreview, setSchedulePreview] = useState<SchedulePreview | null>(null);
+  const [scheduleError, setScheduleError] = useState('');
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
 
   useEffect(() => () => activeRequest.current?.controller.abort(), []);
 
@@ -204,55 +239,31 @@ export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
     }
   }, [client]);
 
-  const refreshReminders = useCallback(async () => {
+  const refreshUpcomingTasks = useCallback(async () => {
     if (!client) return;
-    setRemindersLoading(true);
-    setRemindersError('');
+    setTasksLoading(true);
+    setTasksError('');
     try {
-      setReminders(await listReminders(client));
+      const from = vietnamToday();
+      const page = await request<Page<UpcomingTask>>(`/tasks?from=${from}&to=${dateAfter(from, 13)}`);
+      setUpcomingTasks(page.items);
     } catch (failure) {
-      setRemindersError(messageError(failure));
+      setTasksError(displayError(failure, onExpired));
     } finally {
-      setRemindersLoading(false);
+      setTasksLoading(false);
     }
-  }, [client]);
+  }, [client, onExpired]);
 
   useEffect(() => {
     if (!client) return;
     void refreshConversations();
-    void refreshReminders();
-  }, [client, refreshConversations, refreshReminders]);
+    void refreshUpcomingTasks();
+  }, [client, refreshConversations, refreshUpcomingTasks]);
 
   useEffect(() => {
     if (!historyRef.current) return;
     historyRef.current.scrollTop = historyRef.current.scrollHeight;
   }, [messages]);
-
-  useEffect(() => {
-    if (notificationPermission !== 'granted') return;
-    const timers: number[] = [];
-    for (const reminder of reminders) {
-      if (reminder.done) continue;
-      const key = `${reminder.id}:${reminder.due_date}`;
-      if (notifiedReminders.current.has(key)) continue;
-      const dueAt = new Date(`${reminder.due_date}T09:00:00`).getTime();
-      const delay = dueAt - Date.now();
-      if (!Number.isFinite(dueAt) || delay < 0 || delay > 2_147_000_000) continue;
-      timers.push(window.setTimeout(() => {
-        notifiedReminders.current.add(key);
-        const plant = garden.page?.items.find((item) => item.id === reminder.plant_id);
-        try {
-          new Notification('Đến lịch chăm sóc cây', {
-            body: `${plant?.nickname ?? reminder.plantName ?? 'Cây của bạn'}: ${reminder.task}`,
-            tag: key,
-          });
-        } catch {
-          setNotificationNotice('Trình duyệt không tạo được thông báo. Bạn vẫn có thể xem lịch nhắc trong ứng dụng.');
-        }
-      }, delay));
-    }
-    return () => timers.forEach(window.clearTimeout);
-  }, [notificationPermission, reminders, garden.page?.items]);
 
   useEffect(() => {
     if (!conversationId) return;
@@ -458,21 +469,75 @@ export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
     }
   }
 
-  async function createSchedule(plant: Plant) {
+  async function removeConversationFromHistory(conversation: Conversation) {
+    if (!client || historyActionBusy || busy) return;
+    setHistoryActionBusy(true);
+    setHistoryError('');
+    setConversations((current) => current.filter((item) => item.id !== conversation.id));
+    if (conversationId === conversation.id) {
+      setConversationId(null);
+      setConversationTitle('');
+      setMessages([]);
+      retryPayloads.current.clear();
+    }
+    setConversationToDelete(null);
+    try {
+      await deleteConversation(client, conversation.id);
+      await refreshConversations();
+    } catch (failure) {
+      setHistoryError(messageError(failure));
+      await refreshConversations();
+    } finally {
+      setHistoryActionBusy(false);
+    }
+  }
+
+  async function removeAllConversations() {
+    if (!client || historyActionBusy || busy) return;
+    setHistoryActionBusy(true);
+    setHistoryError('');
+    setConversations([]);
+    setConversationId(null);
+    setConversationTitle('');
+    setMessages([]);
+    retryPayloads.current.clear();
+    try {
+      const deleted = await deleteAllConversations(client);
+      setDeleteAllOpen(false);
+      setScheduleNotice('');
+      setHistoryError(deleted ? '' : 'Không có cuộc trò chuyện nào để xóa.');
+    } catch (failure) {
+      setHistoryError(messageError(failure));
+      await refreshConversations();
+    } finally {
+      setHistoryActionBusy(false);
+    }
+  }
+
+  async function createSchedulePreview(plant: Plant) {
     if (!client || scheduleInFlight.current.has(plant.id)) return;
     scheduleInFlight.current.add(plant.id);
     setScheduleBusyPlant(plant.id);
     setScheduleNotice('');
-    setRemindersError('');
+    setScheduleError('');
     try {
       const position = includeLocation ? await getOptionalPosition() : undefined;
-      if (includeLocation && !position) setLocationNotice('Không lấy được vị trí; lịch vẫn được tạo mà không có dữ liệu thời tiết.');
+      if (includeLocation && !position) setLocationNotice('Không lấy được vị trí; bản xem trước vẫn được tạo mà không có dữ liệu thời tiết.');
       await syncPlantForSchedule(client, session.user.id, plant);
-      const result = await createCareSchedule(client, plant.id, position);
-      await refreshReminders();
-      setScheduleNotice(`Đã tạo ${result.reminders.length} nhắc việc cho ${plant.nickname}.`);
+      const suggestions = await generateCarePlan(client, plant.id, position);
+      setSchedulePreview({
+        plant,
+        saveStarted: false,
+        items: suggestions.map((item) => ({
+          ...item,
+          clientId: crypto.randomUUID(),
+          selected: true,
+          time: '07:00',
+        })),
+      });
+      setMobileToolsOpen(false);
     } catch (failure) {
-      setRemindersError(messageError(failure));
+      setScheduleError(messageError(failure));
       handleAuthFailure(failure);
     } finally {
       scheduleInFlight.current.delete(plant.id);
@@ -480,33 +545,46 @@ export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
     }
   }
 
-  async function toggleReminder(reminder: Reminder) {
-    if (!client || scheduleBusyPlant) return;
-    setScheduleBusyPlant(reminder.id);
-    try {
-      await setReminderDone(client, reminder.id, !reminder.done);
-      setReminders((current) => current.map((item) => item.id === reminder.id ? { ...item, done: !item.done } : item));
-    } catch (failure) {
-      setRemindersError(messageError(failure));
-    } finally {
-      setScheduleBusyPlant('');
-    }
+  function updatePreviewItem(clientId: string, patch: Partial<Pick<PreviewItem, 'selected' | 'time'>>) {
+    setSchedulePreview((current) => !current || current.saveStarted ? current : ({
+      ...current,
+      items: current.items.map((item) => item.clientId === clientId ? { ...item, ...patch } : item),
+    }));
   }
 
-  async function enableNotifications() {
-    if (typeof Notification === 'undefined') {
-      setNotificationPermission('unsupported');
-      setNotificationNotice('Trình duyệt này không hỗ trợ thông báo cục bộ.');
-      return;
-    }
+  async function addSelectedScheduleItems() {
+    const preview = schedulePreview;
+    const selected = preview?.items.filter((item) => item.selected) ?? [];
+    if (!preview || !selected.length || scheduleBusyPlant) return;
+    setSchedulePreview((current) => current && ({ ...current, saveStarted: true }));
+    setScheduleBusyPlant('saving');
+    setScheduleError('');
     try {
-      const permission = await Notification.requestPermission();
-      setNotificationPermission(permission);
-      setNotificationNotice(permission === 'granted'
-        ? 'Thông báo được đặt khi ứng dụng đang mở; trình duyệt không thể đảm bảo nhắc khi ứng dụng đã đóng.'
-        : 'Quyền thông báo chưa được cấp. Nhắc việc vẫn hiển thị trong ứng dụng.');
-    } catch {
-      setNotificationNotice('Không xin được quyền thông báo. Nhắc việc vẫn hiển thị trong ứng dụng.');
+      for (const item of selected) {
+        await request('/schedules', {
+          method: 'POST',
+          body: {
+            plantId: preview.plant.id,
+            clientId: item.clientId,
+            activity: item.activity,
+            title: scheduleTitle(item.title, preview.plant.nickname),
+            startDate: item.date,
+            time: item.time,
+            recurrence: 'once',
+            interval: 1,
+            active: true,
+            note: item.note,
+            remindBefore: 0,
+          },
+        });
+      }
+      setScheduleNotice(`Đã thêm ${selected.length} việc của ${preview.plant.nickname} vào Đặt lịch. Nhắc đến hạn sẽ xuất hiện trong chuông thông báo.`);
+      setSchedulePreview(null);
+      await refreshUpcomingTasks();
+    } catch (failure) {
+      setScheduleError(displayError(failure, onExpired));
+    } finally {
+      setScheduleBusyPlant('');
     }
   }
 
@@ -518,8 +596,70 @@ export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
     </section>;
   }
 
-  const groupedReminderList = reminders;
   const prompts = initialPrompts;
+  const selectedPreviewCount = schedulePreview?.items.filter((item) => item.selected).length ?? 0;
+  const toolsPanel = <>
+    <section className="pc-chat-side-section">
+      <div className="pc-chat-side-heading">
+        <h2>Lịch sử trò chuyện</h2>
+        <button type="button" className="pc-chat-icon-button" aria-label="Cuộc trò chuyện mới" disabled={busy || historyActionBusy} onClick={startNewConversation}><Plus size={19} aria-hidden="true" /></button>
+      </div>
+      {conversations.length > 0 && <button type="button" className="text-button pc-chat-delete-all" disabled={busy || historyActionBusy} onClick={() => setDeleteAllOpen(true)}>Xóa tất cả lịch sử</button>}
+      <ErrorNotice message={historyError} />
+      {historyLoading && <p className="pc-chat-side-status">Đang tải lịch sử…</p>}
+      {!historyLoading && !conversations.length && <p className="pc-chat-side-status">Chưa có cuộc trò chuyện nào.</p>}
+      <ul className="pc-chat-history-list">
+        {conversations.map((conversation) => <li key={conversation.id}>
+          <button type="button" className="pc-chat-history-open" disabled={busy || messagesLoading || historyActionBusy} aria-current={conversation.id === conversationId ? 'page' : undefined} onClick={() => void openConversation(conversation)}>
+            <MessageCircle size={15} aria-hidden="true" /><span>{conversation.title || 'Cuộc trò chuyện mới'}</span>
+          </button>
+          <button type="button" className="pc-chat-history-delete" aria-label={`Xóa cuộc trò chuyện ${conversation.title || 'mới'}`} disabled={busy || historyActionBusy} onClick={() => setConversationToDelete(conversation)}>
+            <Trash2 size={15} aria-hidden="true" />
+          </button>
+        </li>)}
+      </ul>
+      {historyError && <button type="button" className="text-button" onClick={() => void refreshConversations()}>Tải lại lịch sử</button>}
+    </section>
+
+    <section className="pc-chat-side-section">
+      <div className="pc-chat-side-heading"><h2>Tạo lịch chăm sóc</h2><Sprout size={18} aria-hidden="true" /></div>
+      <p className="pc-chat-side-help">Tạo bản xem trước theo loài, vị trí, ngày trồng, ghi chú và thời tiết nếu bạn bật chia sẻ vị trí.</p>
+      <ErrorNotice message={garden.error} />
+      {garden.page && plants.length === 0 && <p className="pc-chat-side-status">Vườn hiện chưa có cây. <a href="#garden">Thêm cây</a></p>}
+      {!garden.page && !garden.error && <p className="pc-chat-side-status">Đang tải cây…</p>}
+      <ul className="pc-chat-plant-list">
+        {plants.map((plant) => <li key={plant.id}>
+          <span><strong>{plant.nickname}</strong><small>{plant.speciesName}</small></span>
+          <button type="button" className="pc-chat-small-action" disabled={!!scheduleBusyPlant} onClick={() => void createSchedulePreview(plant)}>
+            {scheduleBusyPlant === plant.id ? 'Đang tạo…' : 'Tạo lịch AI'}
+          </button>
+        </li>)}
+      </ul>
+      {garden.page?.nextCursor && <button type="button" className="text-button" disabled={garden.loadingMore} onClick={() => void garden.loadMore()}>
+        {garden.loadingMore ? 'Đang tải…' : 'Xem thêm cây'}
+      </button>}
+      {garden.error && <button type="button" className="text-button" onClick={garden.reload}>Tải lại cây</button>}
+      <ErrorNotice message={scheduleError} />
+    </section>
+
+    <section className="pc-chat-side-section">
+      <div className="pc-chat-side-heading"><h2>Lịch sắp tới</h2><Clock3 size={18} aria-hidden="true" /></div>
+      <button type="button" className="text-button" onClick={() => void refreshUpcomingTasks()} disabled={tasksLoading}>
+        {tasksLoading ? 'Đang tải…' : 'Làm mới danh sách'}
+      </button>
+      <ErrorNotice message={tasksError} />
+      {!upcomingTasks.length && !tasksLoading && !tasksError && <p className="pc-chat-side-status">Chưa có lịch trong 14 ngày tới. Tạo lịch từ cây trong vườn.</p>}
+      <ul className="pc-chat-reminder-list">
+        {upcomingTasks.map((task) => <li key={`${task.id}:${task.date}`}>
+          <span><strong>{task.title}</strong><small>{task.nickname} · {localDate(task.date)} · {task.time}</small></span>
+          {task.status === 'done' && <Check size={16} aria-label="Đã hoàn thành" />}
+          {task.status === 'skipped' && <span className="pc-chat-task-status">Đã bỏ qua</span>}
+        </li>)}
+      </ul>
+      <a className="text-button pc-chat-open-schedule" href="#schedule">Mở Đặt lịch</a>
+      <p className="pc-chat-side-status">Thông báo đến hạn sẽ xuất hiện trong chuông. Push gửi khi đã bật kênh và có thiết bị đăng ký.</p>
+    </section>
+  </>;
 
   return <section className="pc-chat" aria-labelledby="chat-title">
     <header className="pc-chat-header">
@@ -542,70 +682,13 @@ export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
           {plantSyncError && <ErrorNotice message={plantSyncError} />}
         </label>
       </div>
+      <button type="button" className="pc-chat-tools-button" onClick={() => setMobileToolsOpen(true)}>
+        <CalendarClock size={17} aria-hidden="true" /><span>Lịch & lịch sử</span>
+      </button>
     </header>
 
     <div className="pc-chat-layout">
-      <aside className="pc-chat-sidebar" aria-label="Lịch sử và chăm sóc cây">
-        <section className="pc-chat-side-section">
-          <div className="pc-chat-side-heading"><h2>Lịch sử trò chuyện</h2><button type="button" className="pc-chat-icon-button" aria-label="Cuộc trò chuyện mới" disabled={busy} onClick={startNewConversation}><Plus size={19} aria-hidden="true" /></button></div>
-          <ErrorNotice message={historyError} />
-          {historyLoading && <p className="pc-chat-side-status">Đang tải lịch sử…</p>}
-          {!historyLoading && !conversations.length && <p className="pc-chat-side-status">Chưa có cuộc trò chuyện nào.</p>}
-          <ul className="pc-chat-history-list">
-            {conversations.map((conversation) => <li key={conversation.id}>
-              <button type="button" disabled={busy || messagesLoading} aria-current={conversation.id === conversationId ? 'page' : undefined} onClick={() => void openConversation(conversation)}>
-                <MessageCircle size={15} aria-hidden="true" /><span>{conversation.title || 'Cuộc trò chuyện mới'}</span>
-              </button>
-            </li>)}
-          </ul>
-          {historyError && <button type="button" className="text-button" onClick={() => void refreshConversations()}>Tải lại lịch sử</button>}
-        </section>
-
-        <section className="pc-chat-side-section">
-          <div className="pc-chat-side-heading"><h2>Tạo lịch chăm sóc</h2><Sprout size={18} aria-hidden="true" /></div>
-          <p className="pc-chat-side-help">Khi chọn cây hoặc tạo lịch, hồ sơ cây được đồng bộ an toàn sang Supabase để cá nhân hóa tư vấn.</p>
-          <ErrorNotice message={garden.error} />
-          {garden.page && plants.length === 0 && <p className="pc-chat-side-status">Vườn hiện chưa có cây. <a href="#garden">Thêm cây</a></p>}
-          {!garden.page && !garden.error && <p className="pc-chat-side-status">Đang tải cây…</p>}
-          <ul className="pc-chat-plant-list">
-            {plants.map((plant) => <li key={plant.id}>
-              <span><strong>{plant.nickname}</strong><small>{plant.speciesName}</small></span>
-              <button type="button" className="pc-chat-small-action" disabled={!!scheduleBusyPlant} onClick={() => void createSchedule(plant)}>
-                {scheduleBusyPlant === plant.id ? 'Đang tạo…' : 'Tạo lịch'}
-              </button>
-            </li>)}
-          </ul>
-          {garden.page?.nextCursor && <button type="button" className="text-button" disabled={garden.loadingMore} onClick={() => void garden.loadMore()}>
-            {garden.loadingMore ? 'Đang tải…' : 'Xem thêm cây'}
-          </button>}
-          {garden.error && <button type="button" className="text-button" onClick={garden.reload}>Tải lại cây</button>}
-          {scheduleNotice && <p className="pc-chat-notice" role="status">{scheduleNotice}</p>}
-          <ErrorNotice message={remindersError} />
-        </section>
-
-        <section className="pc-chat-side-section">
-          <div className="pc-chat-side-heading"><h2>Nhắc việc</h2><Clock3 size={18} aria-hidden="true" /></div>
-          <button type="button" className="text-button" onClick={() => void refreshReminders()} disabled={remindersLoading}>
-            {remindersLoading ? 'Đang tải…' : 'Làm mới danh sách'}
-          </button>
-          {!groupedReminderList.length && !remindersLoading && <p className="pc-chat-side-status">Chưa có nhắc việc. Tạo lịch từ cây trong vườn.</p>}
-          <ul className="pc-chat-reminder-list">
-            {groupedReminderList.map((reminder) => {
-              const plant = plants.find((item) => item.id === reminder.plant_id);
-              return <li key={reminder.id} data-done={reminder.done}>
-                <button type="button" className="pc-chat-reminder-check" aria-label={reminder.done ? 'Đánh dấu chưa xong' : 'Đánh dấu đã xong'} aria-pressed={reminder.done} disabled={scheduleBusyPlant === reminder.id} onClick={() => void toggleReminder(reminder)}>
-                  {reminder.done && <Check size={14} aria-hidden="true" />}
-                </button>
-                <span><strong>{reminder.task}</strong><small>{plant?.nickname ?? reminder.plantName ?? 'Cây'} · {localDate(reminder.due_date)}</small></span>
-              </li>;
-            })}
-          </ul>
-          {notificationPermission !== 'granted' && <button type="button" className="text-button" onClick={() => void enableNotifications()}>
-            Bật thông báo trên trình duyệt
-          </button>}
-          {notificationNotice && <p className="pc-chat-side-status" role="status">{notificationNotice}</p>}
-        </section>
-      </aside>
+      <aside className="pc-chat-sidebar" aria-label="Lịch sử và chăm sóc cây">{toolsPanel}</aside>
 
       <div className="pc-chat-conversation">
         <div className="pc-chat-history" role="log" aria-label="Tin nhắn" aria-live="polite" ref={historyRef}>
@@ -651,6 +734,7 @@ export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
           {prompts.map((prompt) => <button key={prompt} type="button" disabled={busy} onClick={() => void sendMessage(prompt, null, includeLocation)}>{prompt}</button>)}
         </div>}
         <form className="pc-chat-form" onSubmit={submitMessage}>
+          {scheduleNotice && <p className="pc-chat-notice" role="status">{scheduleNotice}</p>}
           <ErrorNotice message={error} />
           {locationNotice && <p className="pc-chat-location-note" role="status">{locationNotice}</p>}
           {photo && <div className="pc-chat-attachment">
@@ -687,5 +771,47 @@ export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
         </form>
       </div>
     </div>
+
+    {mobileToolsOpen && <Dialog className="pc-chat-tools-dialog" title="Lịch, cây và lịch sử" busy={historyActionBusy} onDismiss={() => setMobileToolsOpen(false)}>
+      <div className="pc-chat-tools-content">{toolsPanel}</div>
+    </Dialog>}
+    {conversationToDelete && <Dialog title="Xóa cuộc trò chuyện?" busy={historyActionBusy} onDismiss={() => setConversationToDelete(null)}>
+      <p>Tin nhắn trong “{conversationToDelete.title || 'Cuộc trò chuyện mới'}” cũng sẽ bị xóa.</p>
+      <ErrorNotice message={historyError} />
+      <div className="form-actions">
+        <button type="button" className="button button-secondary" disabled={historyActionBusy} onClick={() => setConversationToDelete(null)}>Giữ lại</button>
+        <button type="button" className="button button-primary" disabled={historyActionBusy} onClick={() => void removeConversationFromHistory(conversationToDelete)}>Xóa trò chuyện</button>
+      </div>
+    </Dialog>}
+    {deleteAllOpen && <Dialog title="Xóa toàn bộ lịch sử?" busy={historyActionBusy} onDismiss={() => setDeleteAllOpen(false)}>
+      <p>Tất cả cuộc trò chuyện và tin nhắn đi kèm sẽ bị xóa khỏi tài khoản.</p>
+      <ErrorNotice message={historyError} />
+      <div className="form-actions">
+        <button type="button" className="button button-secondary" disabled={historyActionBusy} onClick={() => setDeleteAllOpen(false)}>Giữ lại</button>
+        <button type="button" className="button button-primary" disabled={historyActionBusy} onClick={() => void removeAllConversations()}>{historyActionBusy ? 'Đang xóa…' : 'Xóa tất cả'}</button>
+      </div>
+    </Dialog>}
+    {schedulePreview && <Dialog className="pc-chat-schedule-dialog" title={`Xem trước lịch · ${schedulePreview.plant.nickname}`} busy={scheduleBusyPlant === 'saving'} onDismiss={() => setSchedulePreview(null)}>
+      <p className="pc-chat-preview-help">Chọn từng việc và giờ theo múi giờ Việt Nam. Mặc định là 07:00. Các việc được thêm sẽ xuất hiện trong tab Đặt lịch.</p>
+      <ErrorNotice message={scheduleError} />
+      <ul className="pc-chat-preview-list">
+        {schedulePreview.items.map((item) => <li key={item.clientId}>
+          <label className="pc-chat-preview-task">
+            <input type="checkbox" checked={item.selected} disabled={schedulePreview.saveStarted} onChange={(event) => updatePreviewItem(item.clientId, { selected: event.target.checked })} />
+            <span><strong>{item.title} · {schedulePreview.plant.nickname}</strong><small>{localDate(item.date)} · {item.activity}</small></span>
+          </label>
+          <label className="pc-chat-preview-time">Giờ
+            <input type="time" value={item.time} disabled={schedulePreview.saveStarted || !item.selected} onChange={(event) => updatePreviewItem(item.clientId, { time: event.target.value })} />
+          </label>
+          {item.note && <p>{item.note}</p>}
+        </li>)}
+      </ul>
+      <div className="form-actions">
+        <button type="button" className="button button-secondary" disabled={scheduleBusyPlant === 'saving'} onClick={() => setSchedulePreview(null)}>Đóng</button>
+        <button type="button" className="button button-primary" disabled={!selectedPreviewCount || scheduleBusyPlant === 'saving'} onClick={() => void addSelectedScheduleItems()}>
+          {scheduleBusyPlant === 'saving' ? 'Đang thêm…' : schedulePreview.saveStarted ? 'Thử thêm lại cùng lịch' : `Thêm ${selectedPreviewCount} việc vào Đặt lịch`}
+        </button>
+      </div>
+    </Dialog>}
   </section>;
 }

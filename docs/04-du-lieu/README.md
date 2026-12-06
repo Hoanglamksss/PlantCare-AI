@@ -27,6 +27,8 @@ Các migration bổ sung sau ERD v2 gồm [0002](../../backend/migrations/0002_c
 
 Schema Supabase ngoài PostgreSQL của PlantCare cần chạy riêng [SQL thêm `plants.external_id`](supabase-plants-external-id.sql) trước khi deploy chatbot/frontend phiên bản mới. File backfill `external_id` từ `id`, sau đó tạo unique index `(user_id, external_id)` để đồng bộ cây theo chủ tài khoản. Kiểm tra schema/RLS trước khi tự áp dụng; không chạy trên production trong phiên này.
 
+Xóa lịch sử chat qua Supabase SDK cần DELETE policy cho chủ sở hữu trên `conversations` và `messages`; [SQL policy](supabase-chat-history-delete.sql) chỉ thêm quyền xóa theo `auth.uid()` và chỉ được áp dụng sau khi xác nhận tên cột/schema hiện tại. Không chạy SQL này trong phiên.
+
 ## Sơ đồ nền tảng ERD v2 rút gọn
 
 ```mermaid

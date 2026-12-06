@@ -15,11 +15,12 @@ export function ErrorNotice({ message }: { message: string }) {
   return message ? <p className="notice notice-error" role="alert">{message}</p> : null;
 }
 
-export function Dialog({ title, busy, onDismiss, children }: {
+export function Dialog({ title, busy, onDismiss, children, className }: {
   title: string;
   busy: boolean;
   onDismiss: () => void;
   children: ReactNode;
+  className?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -31,6 +32,7 @@ export function Dialog({ title, busy, onDismiss, children }: {
   return (
     <dialog
       ref={dialog}
+      className={className}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();

@@ -12,11 +12,11 @@ export type ChatRequest = {
   lon?: number;
   plantId?: string;
 };
-export type CareReminder = {
-  plant_id: string;
-  task: string;
-  due_date: string;
-  note: string | null;
+export type CarePlanSuggestion = {
+  title: string;
+  activity: 'watering' | 'fertilizing' | 'observation' | 'pruning' | 'repotting' | 'rotation' | 'misting' | 'custom';
+  date: string;
+  note: string;
 };
 export type ChatFailureKind = 'auth' | 'rate_limit' | 'unavailable' | 'validation' | 'network' | 'unknown';
 
@@ -292,13 +292,30 @@ export function sendFeedback(client: SupabaseClient, messageId: string, rating: 
   return postJson<{ ok: true }>(client, '/api/feedback', { messageId, rating });
 }
 
-export function createCareSchedule(
+const careActivities = ['watering', 'fertilizing', 'observation', 'pruning', 'repotting', 'rotation', 'misting', 'custom'];
+
+function isCarePlanSuggestion(value: unknown): value is CarePlanSuggestion {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.title === 'string'
+    && item.title.trim().length > 0
+    && careActivities.includes(String(item.activity))
+    && typeof item.date === 'string'
+    && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
+    && typeof item.note === 'string';
+}
+
+export async function generateCarePlan(
   client: SupabaseClient,
   plantId: string,
   position?: { lat: number; lon: number },
 ) {
-  return postJson<{ reminders: CareReminder[] }>(client, '/api/schedule', {
+  const response = await postJson<{ plantName?: unknown; items?: unknown }>(client, '/api/schedule', {
     plantId,
     ...(position ? { lat: position.lat, lon: position.lon } : {}),
   });
+  if (!Array.isArray(response.items) || response.items.length === 0 || !response.items.every(isCarePlanSuggestion)) {
+    throw new ChatApiError('Chatbot trả về bản xem trước lịch không hợp lệ. Không có lịch nào được lưu.', 'unknown');
+  }
+  return response.items;
 }

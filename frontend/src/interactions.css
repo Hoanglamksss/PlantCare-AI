@@ -762,6 +762,18 @@ button:not(:disabled):active {
   transform: scale(.96);
 }
 
+button:not(:disabled):active,
+a.button:not([aria-disabled='true']):active {
+  background: #fff !important;
+  color: var(--ink) !important;
+  border-color: color-mix(in srgb, var(--ink) 24%, #fff) !important;
+}
+
+button:not(:disabled):active svg,
+a.button:not([aria-disabled='true']):active svg {
+  color: var(--ink) !important;
+}
+
 button[aria-label],a[aria-label].home-icon-button,.account-link,.header-admin-link {
   min-width: 44px;
   min-height: 44px;

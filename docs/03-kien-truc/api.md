@@ -10,7 +10,7 @@ Các route sau dùng Bearer token Supabase tại `VITE_CHAT_API_BASE_URL`. Supab
 | --- | --- |
 | `POST /api/chat` | `plantId` là UUID tùy chọn cho lượt hỏi hiện tại; backend nạp hồ sơ cây được chọn và đưa vào chỉ dẫn hệ thống. Khi tạo hội thoại, server lưu khóa cây Supabase hoặc `null`. Phản hồi dùng SSE và mở luồng trước khi nạp ngữ cảnh. UUID sai trả `400`; cây không có quyền truy cập trả lỗi SSE rõ ràng. |
 | `POST /api/scan` | Nhận ảnh JPEG đã nén, `speciesCode` và `plantId` tùy chọn; trả JSON gồm bệnh nghi ngờ, mức chắc chắn (`cao`, `trung bình`, `thấp`), triệu chứng quan sát, cách xử lý và thời điểm cần hỏi cán bộ khuyến nông. Nếu model lỗi hoặc JSON không hợp lệ, trả lỗi; không dùng kết quả mẫu. |
-| `POST /api/schedule` | Nhận `plantId` PlantCare, tìm cây qua `user_id` + `external_id`; khi tạo lịch thành công, `reminders` chứa các bản ghi vừa lưu ở Supabase, gồm ID do cơ sở dữ liệu cấp. |
+| `POST /api/schedule` | Nhận `plantId` PlantCare và vị trí tùy chọn; tìm hồ sơ theo `user_id` + `external_id`, tạo bản xem trước AI theo tên/loài/vị trí/ngày trồng/ghi chú và thời tiết. Trả `items` gồm `title`, `activity`, `date`, `note`; không ghi dữ liệu. Người dùng chọn việc/giờ rồi frontend mới lưu qua `POST /api/v1/schedules` với `clientId` chống trùng. |
 
 ## Phiên và quyền
 
@@ -20,6 +20,7 @@ Các route sau dùng Bearer token Supabase tại `VITE_CHAT_API_BASE_URL`. Supab
 - Tính năng chính yêu cầu claim `email_verified` đã ký trong access token. Cấu hình Supabase Custom Access Token Hook để bổ sung claim này nếu dự án chưa phát hành nó; nếu thiếu, tài khoản vẫn có thể mở `/auth/me` và hồ sơ nhưng bị chặn ở chức năng cần xác thực.
 - API kiểm tra `Origin` chính xác cho mọi thao tác ghi từ trình duyệt. Cấu hình `APP_ORIGIN` và `APP_ADDITIONAL_ORIGINS` bằng các origin HTTPS cần dùng; không còn cookie/CSRF phiên riêng.
 - Thiếu phiên trả `401`. Gọi API Admin bằng tài khoản User trả `403`. Tài nguyên riêng sai chủ trả `404` giống trường hợp ID không tồn tại. Admin có quyền quản trị danh mục và xem số liệu tổng hợp. API áp dụng cùng quy tắc chủ sở hữu cho tài nguyên riêng.
+- Xóa lịch sử chat dùng Supabase SDK theo RLS, xóa tin nhắn trước rồi mới xóa hội thoại; xác nhận số dòng bị xóa để không báo thành công giả. Cần áp dụng riêng các DELETE policy giới hạn theo `auth.uid()` trong [SQL Supabase](../04-du-lieu/supabase-chat-history-delete.sql); file chỉ được soạn, chưa chạy.
 
 ## Điểm cuối
 

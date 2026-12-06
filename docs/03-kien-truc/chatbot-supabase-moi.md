@@ -27,12 +27,12 @@ Tính năng chính yêu cầu claim `email_verified` đã ký trong JWT; cấu h
 
 ## Dữ liệu và đồng bộ cây
 
-- `conversations` và `messages` được đọc trực tiếp qua Supabase SDK, theo RLS. Lịch sử hiển thị tối đa 50 cuộc trò chuyện; tin nhắn trong mỗi cuộc sắp tăng dần theo `created_at`.
+- `conversations` và `messages` được đọc trực tiếp qua Supabase SDK, theo RLS. Lịch sử hiển thị tối đa 50 cuộc trò chuyện; tin nhắn trong mỗi cuộc sắp xếp tăng dần theo `created_at`. Xóa từng cuộc hoặc xóa tất cả đều xác nhận trước, xóa messages trước rồi conversations và cập nhật giao diện lạc quan. Supabase cần DELETE policy chỉ cho phép chủ sở hữu; SQL được soạn riêng, không tự chạy.
 - Nguồn trích dẫn có trong sự kiện streaming hiện tại. Hợp đồng bảng `messages` không có cột nguồn, vì vậy nguồn không xuất hiện lại khi mở lịch sử cũ.
-- Garden PostgreSQL là nguồn dữ liệu cây. Khi mở Chat AI với cây đã chọn, đổi cây, gửi tin nhắn theo cây hoặc tạo lịch, frontend đồng bộ hồ sơ qua Supabase theo `(user_id, external_id)`. Trường ánh xạ: `nickname → name`, `speciesName → species`, `location → location`, `plantedOn → planted_at`, `note → notes`. `external_id` giữ UUID PlantCare; `id` Supabase vẫn dùng làm khóa trong `reminders`.
+- Garden PostgreSQL là nguồn dữ liệu cây. Khi mở Chat AI với cây đã chọn, đổi cây, gửi tin nhắn theo cây hoặc tạo lịch xem trước, frontend đồng bộ hồ sơ qua Supabase theo `(user_id, external_id)`. Trường ánh xạ: `nickname → name`, `speciesName → species`, `location → location`, `plantedOn → planted_at`, `note → notes`. `external_id` giữ UUID PlantCare.
 - Trường vị trí trồng là tùy chọn, dạng văn bản ngắn (ví dụ ban công/cửa sổ), không yêu cầu địa chỉ nhà. Migration PostgreSQL thêm `user_plants.vi_tri` và trường kết quả AI; migration Supabase bổ sung `plants.external_id` cùng unique index `(user_id, external_id)`. Cả hai chỉ được cung cấp dưới dạng SQL, không tự chạy trên môi trường thật.
-- RLS phải cho phép người dùng chỉ upsert cây của chính mình. `POST /api/chat` gửi `plantId` mỗi lượt; backend tìm cây theo `user_id` và `external_id`, rồi chỉ đưa hồ sơ được chọn vào system prompt. `POST /api/schedule` dùng cùng khóa ngoài để tạo nhắc việc.
-- Nhắc việc được tải từ Supabase `reminders`; thao tác hoàn tất cập nhật `done`. Thông báo trình duyệt dùng giờ địa phương 09:00 của `due_date`, chỉ chạy khi trang đang mở và người dùng đã cấp quyền. Trình duyệt web không bảo đảm thông báo khi ứng dụng đã đóng; cần dịch vụ push/background nếu yêu cầu nhắc nền.
+- RLS phải cho phép người dùng chỉ upsert cây của chính mình. `POST /api/chat` gửi `plantId` mỗi lượt; backend tìm cây theo `user_id` và `external_id`, rồi chỉ đưa hồ sơ được chọn vào system prompt. `POST /api/schedule` chỉ tạo bản xem trước, không lưu. Người dùng chọn từng việc/giờ (mặc định 07:00, UTC+7); frontend lưu vào lịch PostgreSQL qua `/api/v1/schedules` với `clientId`, nhờ vậy retry không tạo bản ghi trùng.
+- Worker PostgreSQL tạo thông báo in-app theo giờ lịch; chuông cập nhật định kỳ và inbox giữ lịch sử. Kênh Push/Web Push đã có service worker, lưu thiết bị và hàng đợi chuyển phát trong migration `0017`; chỉ gửi khi người dùng bật Push, backend có cấu hình VAPID và thiết bị đã đăng ký.
 
 ## Ảnh, vị trí và lỗi
 

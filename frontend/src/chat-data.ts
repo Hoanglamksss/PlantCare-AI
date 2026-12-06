@@ -10,16 +10,6 @@ export type StoredMessage = {
   has_image: boolean;
   created_at: string;
 };
-export type Reminder = {
-  id: string;
-  plant_id: string;
-  task: string;
-  due_date: string;
-  note: string | null;
-  done: boolean;
-  plantName: string | null;
-};
-
 function fail(message: string): never {
   throw new Error(message);
 }
@@ -44,23 +34,61 @@ export async function loadMessages(client: SupabaseClient, conversationId: strin
   return data ?? [];
 }
 
-export async function listReminders(client: SupabaseClient) {
-  const { data, error } = await client.from('reminders')
-    .select('id,plant_id,task,due_date,note,done')
-    .order('due_date', { ascending: true })
-    .limit(100)
-    .returns<Omit<Reminder, 'plantName'>[]>();
-  if (error) fail('Không tải được danh sách nhắc việc.');
-  const reminders = data ?? [];
-  const plantIds = [...new Set(reminders.map(({ plant_id }) => plant_id))];
-  if (!plantIds.length) return reminders.map((reminder) => ({ ...reminder, plantName: null }));
-  const { data: plants, error: plantsError } = await client.from('plants')
-    .select('id,name')
-    .in('id', plantIds)
-    .returns<{ id: string; name: string }[]>();
-  if (plantsError) fail('Không tải được tên cây của các nhắc việc.');
-  const names = new Map((plants ?? []).map(({ id, name }) => [id, name]));
-  return reminders.map((reminder) => ({ ...reminder, plantName: names.get(reminder.plant_id) ?? null }));
+async function removeConversationMessages(client: SupabaseClient, conversationIds: string[]) {
+  if (!conversationIds.length) return;
+  const { count, error: countError } = await client.from('messages')
+    .select('id', { count: 'exact', head: true })
+    .in('conversation_id', conversationIds);
+  if (countError) fail('Không kiểm tra được tin nhắn thuộc lịch sử cần xóa.');
+  const { count: deletedCount, error } = await client.from('messages')
+    .delete({ count: 'exact' })
+    .in('conversation_id', conversationIds);
+  if (error || deletedCount !== (count ?? 0)) fail('Không xóa đủ tin nhắn. Hãy kiểm tra quyền Supabase rồi thử lại.');
+}
+
+export async function deleteConversation(client: SupabaseClient, conversationId: string) {
+  const { data: owned, error: readError } = await client.from('conversations')
+    .select('id')
+    .eq('id', conversationId)
+    .maybeSingle();
+  if (readError) fail('Không kiểm tra được cuộc trò chuyện cần xóa.');
+  if (!owned) fail('Không tìm thấy cuộc trò chuyện này.');
+
+  await removeConversationMessages(client, [conversationId]);
+  const { count, error } = await client.from('conversations')
+    .delete({ count: 'exact' })
+    .eq('id', conversationId)
+  if (error || count !== 1) fail('Không xóa được cuộc trò chuyện. Hãy kiểm tra quyền Supabase rồi thử lại.');
+}
+
+export async function deleteAllConversations(client: SupabaseClient) {
+  const conversationIds: string[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await client.from('conversations')
+      .select('id')
+      .order('created_at', { ascending: true })
+      .range(offset, offset + 499)
+      .returns<{ id: string }[]>();
+    if (error) fail('Không tải được toàn bộ lịch sử để xóa.');
+    conversationIds.push(...(data ?? []).map(({ id }) => id));
+    if (!data || data.length < 500) break;
+  }
+  if (!conversationIds.length) return 0;
+
+  for (let offset = 0; offset < conversationIds.length; offset += 50) {
+    await removeConversationMessages(client, conversationIds.slice(offset, offset + 50));
+  }
+
+  let deleted = 0;
+  for (let offset = 0; offset < conversationIds.length; offset += 50) {
+    const batch = conversationIds.slice(offset, offset + 50);
+    const { count, error } = await client.from('conversations')
+      .delete({ count: 'exact' })
+      .in('id', batch);
+    if (error || count !== batch.length) fail('Không xóa đủ lịch sử. Hãy kiểm tra quyền Supabase rồi thử lại.');
+    deleted += count;
+  }
+  return deleted;
 }
 
 export async function syncPlant(client: SupabaseClient, userId: string, plant: Plant) {
@@ -79,13 +107,4 @@ export async function syncPlant(client: SupabaseClient, userId: string, plant: P
 
 export async function syncPlantForSchedule(client: SupabaseClient, userId: string, plant: Plant) {
   await syncPlant(client, userId, plant);
-}
-
-export async function setReminderDone(client: SupabaseClient, reminderId: string, done: boolean) {
-  const { error } = await client.from('reminders')
-    .update({ done })
-    .eq('id', reminderId)
-    .select('id')
-    .single();
-  if (error) fail('Không cập nhật được trạng thái nhắc việc.');
 }

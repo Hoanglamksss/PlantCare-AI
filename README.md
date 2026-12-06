@@ -35,6 +35,8 @@ Gửi email nhắc lịch là tính năng riêng: cấu hình `EMAIL_PROVIDER`, 
 
 Worker trong tiến trình backend kiểm tra lịch khoảng mỗi 10 giây. Nhắc trong ứng dụng luôn bật. Người dùng có thể bật email trong Hồ sơ. Với Web Push, tạo cặp khóa VAPID P-256, lưu phần riêng dưới dạng base64url vào bí mật `WEB_PUSH_PRIVATE_KEY` và đặt `WEB_PUSH_SUBJECT` theo dạng `mailto:ops@example.test` với địa chỉ liên hệ của môi trường. Backend tự suy ra phần công khai. Bật thông báo đẩy trong Hồ sơ trên HTTPS hoặc localhost. Các trình duyệt cần hỗ trợ Service Worker, Push API và quyền thông báo.
 
+Lịch AI trong Chat chỉ tạo bản xem trước theo cây và thời tiết; người dùng chọn việc, ngày và giờ (mặc định 07:00 giờ Việt Nam) trước khi thêm vào tab Đặt lịch. Việc được lưu sẽ dùng worker/chuông hiện có; Web Push chỉ gửi nếu người dùng đã bật kênh và thiết bị còn đăng ký.
+
 Gợi ý trong lịch dùng thời tiết khu vực do người dùng chọn. Cấu hình mô hình theo [hướng dẫn chatbot](docs/03-kien-truc/pipeline-chat-va-anh.md) để tạo gợi ý cá nhân hóa. Khi mô hình chưa khả dụng, giao diện ghi rõ nguồn hướng dẫn có sẵn.
 
 [Danh sách nghiệm thu thủ công và lệnh kiểm tra](docs/06-kiem-thu/lich-va-xac-thuc.md) · [Migration và rollback](docs/04-du-lieu/README.md#lịch-theo-ngày-và-nhắc-việc)
@@ -45,7 +47,7 @@ Gợi ý trong lịch dùng thời tiết khu vực do người dùng chọn. C�
 | --- | --- |
 | [frontend](frontend/package.json) | React, Vite và Nginx phục vụ giao diện cùng origin với API |
 | [backend](backend/package.json) | Express/TypeScript Modular Monolith với xác thực, hồ sơ, cây, nhật ký, cộng đồng, sàng lọc ảnh, chatbot, quản trị và lịch/thông báo |
-| [Migration](docs/04-du-lieu/README.md) | `0001`–`0018`, gồm dữ liệu nghiệp vụ, OTP legacy giữ nguyên, lịch, thông báo và mapping Supabase Auth |
+| [Migration](docs/04-du-lieu/README.md) | `0001`–`0019` đã áp dụng gần nhất; `0020` đang là bản nháp. Gồm dữ liệu nghiệp vụ, OTP legacy giữ nguyên, lịch, thông báo và mapping Supabase Auth |
 | [Docker Compose](compose.yaml) | Frontend, backend, PostgreSQL, MinIO, Python nội bộ và tác vụ khởi tạo |
 
 Ảnh minh họa Trang chủ được tạo bằng công cụ tạo ảnh tích hợp. [Ảnh giàn dưa leo](frontend/src/assets/balcony-cucumber.webp) mô tả quả và lá trên giàn tre ở ban công có nắng. [Ảnh bộ ba cây chậu](frontend/src/assets/kitchen-garden.webp) mô tả ớt đỏ, húng quế và bạc hà ở ba khung ảnh liền nhau trong ánh sáng tự nhiên.
