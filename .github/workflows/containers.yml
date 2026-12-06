@@ -31,6 +31,8 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      SUPABASE_URL: http://127.0.0.1:54321
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,9 +41,18 @@ jobs:
       - run: for script in scripts/prepare-production.sh scripts/deploy-production.sh; do sh -n "$script"; done
       - run: node scripts/setup-local.mjs
       - run: docker compose up --build -d --wait --wait-timeout 180
-      - run: node scripts/smoke-local.mjs
-      - run: node scripts/smoke-community.mjs
-      - run: node scripts/smoke-admin-schedules.mjs
+      - name: Prepare local test identities
+        run: |
+          node scripts/prepare-smoke-auth.mjs "$RUNNER_TEMP/plantcare-auth"
+          docker compose cp "$RUNNER_TEMP/plantcare-auth/public" backend:/tmp/plantcare-jwks
+          docker compose exec -T -d backend python3 -m http.server 54321 --bind 127.0.0.1 --directory /tmp/plantcare-jwks
+          docker compose exec -T backend node -e "fetch('http://127.0.0.1:54321/auth/v1/.well-known/jwks.json').then(r=>r.json()).then(j=>process.exit(j.keys.length===1?0:1))" || {
+            sleep 2
+            docker compose exec -T backend python3 -c "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:54321/auth/v1/.well-known/jwks.json'))['keys']"
+          }
+      - run: node --env-file="$RUNNER_TEMP/plantcare-auth/tokens.env" scripts/smoke-local.mjs
+      - run: node --env-file="$RUNNER_TEMP/plantcare-auth/tokens.env" scripts/smoke-community.mjs
+      - run: node --env-file="$RUNNER_TEMP/plantcare-auth/tokens.env" scripts/smoke-admin-schedules.mjs
       - if: failure()
         run: docker compose logs --no-color --tail=100
       - if: always()

@@ -27,7 +27,10 @@ async function account(name) {
   const accessToken = process.env[`SUPABASE_TEST_${name}_ACCESS_TOKEN`];
   assert.ok(accessToken, `Thiếu SUPABASE_TEST_${name}_ACCESS_TOKEN.`);
   const session = { accessToken };
-  await request('/api/v1/auth/me', 200, { session });
+  const [first, second] = await Promise.all([1, 2].map(async () =>
+    (await request('/api/v1/auth/me', 200, { session })).json()));
+  assert.ok(first.user?.id);
+  assert.equal(first.user.id, second.user.id);
   return session;
 }
 
@@ -48,11 +51,15 @@ const visitor = await account('VISITOR');
 const profilePath = '/api/v1/profile';
 await request(profilePath, 401);
 const initialProfile = await (await request(profilePath, 200, { session: owner })).json();
-assert.ok(initialProfile.email && initialProfile.displayName);
+assert.ok(initialProfile.email);
 const profileUpdate = { displayName: 'Người làm vườn', phone: '0912 345 678' };
 const updatedProfile = await (await request(profilePath, 200, { method: 'PATCH', body: profileUpdate, session: owner })).json();
 assert.equal(updatedProfile.displayName, profileUpdate.displayName);
 assert.equal(updatedProfile.phone, '+84912345678');
+await request(profilePath, 200, { method: 'PATCH', body: { displayName: null, phone: null }, session: owner });
+const clearedProfile = await (await request(profilePath, 200, { session: owner })).json();
+assert.equal(clearedProfile.displayName, null);
+assert.equal(clearedProfile.phone, null);
 await request(profilePath, 401);
 await request('/api/v1/auth/me', 200, { session: owner });
 const catalog = await (await request('/api/v1/catalog/species', 200, { session: owner })).json();

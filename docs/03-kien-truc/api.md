@@ -2,6 +2,15 @@
 
 React/Vite gọi Node.js backend theo các đường dẫn `/api/v1`; JSON dùng camelCase, thời gian trả về theo ISO 8601 UTC. [OpenAPI](../../backend/src/openapi.ts) và router trong mã nguồn là hợp đồng thực thi. Migration `0018_supabase_auth.sql` chỉ thêm mapping Supabase vào tài khoản và cho phép password hash rỗng; không xóa bảng hoặc dữ liệu.
 
+## API của dịch vụ plant-bot
+
+Hai route sau dùng Bearer token Supabase tại `VITE_CHAT_API_BASE_URL`. Supabase lọc dữ liệu theo quyền của tài khoản gửi yêu cầu.
+
+| Route | Hợp đồng |
+| --- | --- |
+| `POST /api/chat` | `plantId` là UUID tùy chọn cho lượt hỏi hiện tại. Khi tạo hội thoại, server lưu UUID vào `conversations.plant_id` hoặc lưu `null` nếu bỏ trống. Phản hồi thành công dùng SSE. UUID sai định dạng trả `400`. Cây không tồn tại hoặc tài khoản không đọc được trả `404` trước khi tạo hội thoại. |
+| `POST /api/schedule` | Khi tạo lịch thành công, `reminders` chứa các bản ghi vừa lưu ở Supabase, bao gồm ID do cơ sở dữ liệu cấp. |
+
 ## Phiên và quyền
 
 - Supabase Auth quản lý đăng ký, đăng nhập, đăng xuất, đặt lại mật khẩu, phiên và refresh token. Frontend gửi `Authorization: Bearer <access_token>`; backend xác minh chữ ký qua Supabase JWKS, `iss`, `aud=authenticated` và `exp` trên từng request. API không nhận token cookie cũ.

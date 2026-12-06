@@ -15,6 +15,8 @@
 
 ## Bằng chứng
 
+- 06/12/2026 · `plant-bot/server.js` đã hỗ trợ hỏi theo `plantId`, kiểm tra cây trước khi tạo hội thoại và trả các lời nhắc vừa lưu kèm ID. Kiểm tra cú pháp và 8 ca qua router Express với Supabase/Gemini giả lập đều đạt, gồm cả hỏi tiếp và lỗi đọc/ghi. Bước tiếp theo trên staging là xác nhận cột `conversations.plant_id` nhận UUID hoặc `null`, quyền đọc cây qua RLS và ID trong phản hồi tạo lịch.
+
 - 06/12: chuyển frontend/backend sang một Supabase Auth, Bearer JWT, JIT provisioning, Admin claim `app_metadata.role`, cập nhật OpenAPI, hướng dẫn deploy và smoke scripts. `frontend npm run build`, `backend npm run typecheck/build`, `node --test scripts/test-care-logic.mjs` (5/5), `node --check` smoke/domain scripts và `docker compose config --quiet` đạt. Kiểm tra OpenAPI sau chuyển Origin header và xác minh không còn cấu hình `COOKIE_SECURE` cũ; dùng `HTTPS_ONLY` cho chính sách HTTPS. Smoke/API auth thật chưa chạy vì chưa có Supabase staging URL, tài khoản test/token; migration `0018` chưa áp dụng. Không dùng production và không xóa dữ liệu.
 
 - 06/12: sửa điều kiện `visiblePage` để tài khoản chưa xác thực thoát Hồ sơ về Home; ẩn dashboard gọi API cây/lịch khi chưa xác thực. Lỗi 404 của `/profile` và `/profile/stats` giờ nêu rõ endpoint/backend cần triển khai. `npm run build` đạt; kiểm tra trình duyệt với phiên chưa xác thực và API hồ sơ mock 404 xác nhận Home mở được, banner xác thực hiện, dashboard riêng tư không gọi. Chưa xác minh request ID `76618bc9-31eb-4153-be58-a362a1ba0457` trên server deploy.
@@ -39,6 +41,10 @@
 - [Sơ đồ PNG/SVG/DOT 0.5](../07-so-do/README.md) đã dựng từ PostgreSQL `0001`–`0011`: 25 bảng gồm 24 bảng nghiệp vụ và bảng migration. Có use case, hệ thống và sequence ảnh/cộng đồng/lịch/quản trị; bản nháp 08 gắn nhãn lịch sử.
 
 ## Bước tiếp theo
+
+7. 06/12/2026 · Kiểm tra external vận hành: backend chính `https://plantcare-ai-r5z3.onrender.com/health/live` và `/health/ready` trả `{"status":"ok"}`; tên miền [www.plantcare.io.vn](https://www.plantcare.io.vn/) gọi API Bearer/lọc Origin thành công bằng script domain. Chatbot `https://plant-bot-1.onrender.com` đã chuyển từ HTTP 503 sang trả "Plant bot đang chạy"; JWKS của Supabase trả danh sách key ES256 thành công.
+8. Cấu hình production đã cập nhật URL Supabase `ezkmucjkerzinndspeay.supabase.co`, URL chatbot `plant-bot-1.onrender.com`, publishable key và hai origin frontend vào mẫu môi trường. Publishable key đã lưu tại `frontend/.env.production` (được Git bỏ qua); frontend build/typecheck production đạt.
+9. 06/12/2026 · Render API đã cập nhật biến môi trường cho backend và chatbot, kích hoạt deploy của hai service và xác nhận cả hai deploy ở trạng thái live. `/health/live` và `/health/ready` của backend đạt sau deploy; migration `0018` được entrypoint backend chạy trước HTTP. Phần Custom Access Token Hook, app_metadata Admin cho `admin@gmail.com` và deploy biến Vercel chưa thể hoàn tất qua máy này; secret key Supabase vừa được Supabase cảnh báo khi dùng ngoài protected environment, cần xoay khóa ngay trong Dashboard.
 
 1. Hoàn tất build/typecheck và kiểm tra OpenAPI/smoke script đã chuyển sang Bearer.
 2. Tạo/configure Custom Access Token Hook để ký claim `email_verified`; cấp `app_metadata.role=admin` bằng Supabase Admin API trên máy vận hành.

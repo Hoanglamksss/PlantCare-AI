@@ -4,6 +4,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import type { Config } from '../../config.js';
 import { HttpError } from '../../errors.js';
+import { profileDisplayName, profilePhone } from '../profile/fields.js';
 
 type AppRole = 'user' | 'admin';
 
@@ -49,15 +50,15 @@ function claimsFrom(payload: JWTPayload) {
   const appMetadata = isRecord(payload.app_metadata) ? payload.app_metadata : {};
   const userMetadata = isRecord(payload.user_metadata) ? payload.user_metadata : {};
   const role: AppRole = appMetadata.role === 'admin' ? 'admin' : 'user';
-  const displayName = typeof userMetadata.display_name === 'string' ? userMetadata.display_name.trim().slice(0, 80) : '';
-  const phone = typeof userMetadata.phone === 'string' ? userMetadata.phone.trim().slice(0, 32) : '';
+  const displayName = profileDisplayName.safeParse(userMetadata.display_name);
+  const phone = profilePhone.safeParse(userMetadata.phone);
   return {
     sub: sub.data,
     email: email.data,
     role,
     emailVerified: payload.email_verified === true,
-    displayName: displayName || null,
-    phone: phone || null,
+    displayName: displayName.success ? displayName.data : null,
+    phone: phone.success ? phone.data : null,
   };
 }
 
@@ -65,6 +66,8 @@ async function provisionAccount(pool: Pool, identity: ReturnType<typeof claimsFr
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // A first login has no account row to lock yet. Concurrent requests share this subject lock.
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [identity.sub]);
     let account = (await client.query<AccountRow>(`
       SELECT id, supabase_user_id AS "supabaseUserId", email, vai_tro AS role,
         email_xac_minh_luc AS "emailVerifiedAt", yeu_cau_xoa_luc IS NOT NULL AS disabled
@@ -115,9 +118,7 @@ async function provisionAccount(pool: Pool, identity: ReturnType<typeof claimsFr
     await client.query(`
       INSERT INTO account_profiles (tai_khoan_id, ten_hien_thi, so_dien_thoai)
       VALUES ($1, $2, $3)
-      ON CONFLICT (tai_khoan_id) DO UPDATE SET
-        ten_hien_thi = COALESCE(account_profiles.ten_hien_thi, EXCLUDED.ten_hien_thi),
-        so_dien_thoai = COALESCE(account_profiles.so_dien_thoai, EXCLUDED.so_dien_thoai)
+      ON CONFLICT (tai_khoan_id) DO NOTHING
     `, [account.id, identity.displayName, identity.phone]);
     if (account.disabled) {
       throw new HttpError(403, 'ACCOUNT_DISABLED', 'Tài khoản đã bị khóa. Hãy liên hệ quản trị viên.');
