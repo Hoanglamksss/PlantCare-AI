@@ -105,6 +105,7 @@ export function App() {
   useEffect(() => {
     let active = true;
     let generation = 0;
+    let accountResolution: Promise<void> | undefined;
     let client: SupabaseClient;
     try {
       client = getSupabaseClient();
@@ -114,29 +115,41 @@ export function App() {
     }
 
     const resolveAccount = async (hasSession: boolean) => {
-      const current = ++generation;
       if (!hasSession) {
+        generation++;
+        accountResolution = undefined;
         setAuth({ status: 'guest' });
         setProfileLoad(undefined);
         setOpenedPlant(undefined);
         return;
       }
+      if (accountResolution) return accountResolution;
+      const current = ++generation;
       setAuth({ status: 'loading' });
-      try {
-        const result = await request<{ user: Session['user'] }>('/auth/me');
-        if (active && current === generation) setAuth({ status: 'authenticated', session: { user: result.user } });
-      } catch (error) {
-        if (!active || current !== generation) return;
-        if (error instanceof ApiError && error.status === 401) {
-          setAuth({ status: 'guest', notice: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' });
-        } else {
-          setAuth({ status: 'error', message: displayError(error) });
+      const resolution = (async () => {
+        try {
+          const result = await request<{ user: Session['user'] }>('/auth/me');
+          if (active && current === generation) setAuth({ status: 'authenticated', session: { user: result.user } });
+        } catch (error) {
+          if (!active || current !== generation) return;
+          if (error instanceof ApiError && error.status === 401) {
+            setAuth({ status: 'guest', notice: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' });
+          } else {
+            setAuth({ status: 'error', message: displayError(error) });
+          }
         }
-      }
+      })();
+      accountResolution = resolution;
+      const releaseResolution = () => {
+        if (accountResolution === resolution) accountResolution = undefined;
+      };
+      void resolution.then(releaseResolution, releaseResolution);
+      return resolution;
     };
 
     const { data: { subscription } } = client.auth.onAuthStateChange((event, nextSession) => {
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
+      if (event === 'INITIAL_SESSION') return;
       if (!nextSession) {
         setPasswordRecovery(false);
         void resolveAccount(false);
