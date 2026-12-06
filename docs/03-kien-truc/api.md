@@ -1,6 +1,6 @@
 # Hợp đồng API PlantCare AI · Supabase Auth
 
-React/Vite gọi Node.js backend theo các đường dẫn `/api/v1`; JSON dùng camelCase, thời gian trả về theo ISO 8601 UTC. [OpenAPI](../../backend/src/openapi.ts) và router trong mã nguồn là hợp đồng thực thi. Migration `0020_plant_location_and_ai_analysis.sql` đang ở dạng bản nháp chưa chạy; khi được áp dụng sẽ thêm vị trí cây và JSON kết quả AI.
+React/Vite gọi Node.js backend theo các đường dẫn `/api/v1`; JSON dùng camelCase, thời gian trả về theo ISO 8601 UTC. [OpenAPI](../../backend/src/openapi.ts) và router trong mã nguồn là hợp đồng thực thi. Migration `0020_plant_location_and_ai_analysis.sql` đã được Render áp dụng, thêm vị trí cây và JSON kết quả AI. Từ bản `ad27ae5`, `GET /health/ready` chỉ trả 200 khi schema có cả `user_plants.vi_tri` và `diagnoses.ket_qua_ai` cùng các bảng/cột đã kiểm tra trước đó; schema thiếu trả 503 theo hợp đồng health hiện có.
 
 ## API của dịch vụ plant-bot
 

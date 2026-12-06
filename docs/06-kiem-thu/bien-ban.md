@@ -1,5 +1,12 @@
 # Mẫu biên bản kiểm thử và phản hồi CLO2
 
+## Rà soát và triển khai · 07/12/2026
+
+- Backend `ad27ae5`, chatbot `249639a` đã tự deploy từ `main` và đạt `live` trên Render; deploy ID và phần còn mở ở [trạng thái bàn giao](../02-phat-trien/trang-thai.md). Frontend production phục vụ `index-WSH_x9iZ.js`, trùng bản build local.
+- Backend typecheck/build, frontend typecheck/build (Vite `--configLoader native` do sandbox chặn bundle config), `git diff --check`, 5/5 `scripts/test-care-logic.mjs` và 5/5 `plant-bot/test-regressions.mjs` đạt. Bot tests dùng DB/model/fetch giả, không đọc `.env` hoặc gọi mạng thật; kiểm tra lỗi lưu user/assistant không phát `done` và hai parser chấp nhận SSE comment.
+- Sau deploy: website, bot `/`, backend `/health/live` và `/health/ready` trả 200; `node scripts/check-domain.mjs https://www.plantcare.io.vn` đạt 401 cho guest và 403 cho Origin lạ. Log backend có `Database migrations are up to date.` và `embedded_python_ready`; lần deploy trước đã ghi áp dụng `0020`.
+- Supabase CLI chỉ truy vấn metadata với `--read-only`: cột/index đồng bộ cây, UUID nullable của conversation, RLS/policy owner và mặc định `auth.uid()` đúng yêu cầu code. Không chạy migration, đọc nội dung người dùng hay ghi dữ liệu test production. Chưa nghiệm thu đăng nhập/AI/lịch/xóa chat giữa hai tài khoản staging, Push hoặc responsive với bàn phím mở.
+
 ## Bản 0.5 · local ngày 19/11/2026
 
 Môi trường: Docker Compose local, Node.js/React/PostgreSQL/MinIO/Python, migration `0001`–`0011`. Tài khoản thử giả; chưa ghim mã commit trong biên bản này. Kết quả dưới được tổng hợp từ các agent chạy lệnh ở phiên triển khai, không đại diện cho môi trường VPS/R2.
