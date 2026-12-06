@@ -122,35 +122,28 @@ function JournalCollection<T>({ data, name, emptyMessage, children }: {
 }
 
 function AssessmentEntry({ scan, onOpen }: { scan: Scan; onOpen: (photo: Photo) => void }) {
-  const finding = scan.findings?.[0];
-  const careSteps = scan.careSteps ?? [];
-  const possibleCauses = scan.possibleCauses ?? [];
-  const showDetails = careSteps.length > 0 || possibleCauses.length > 0 || (scan.findings?.length ?? 0) > 1;
+  const analysis = scan.aiAnalysis;
 
   return <li className="journal-entry journal-assessment">
     <PhotoPreview photo={{ src: `/api/v1/diagnoses/${encodeURIComponent(scan.id)}/photo`, alt: 'Ảnh của lần kiểm tra cây' }} onOpen={onOpen} />
     <div className="journal-entry-body">
       <div className="log-entry-heading">
-        <strong className="journal-scan-status" data-status={scan.status}><ScanLine size={13} aria-hidden="true" /> {scanStatuses[scan.status]}</strong>
+        <strong className="journal-scan-status" data-status={scan.status}><ScanLine size={13} aria-hidden="true" /> {analysis ? 'Đã phân tích AI' : scan.status === 'completed' ? 'Chưa có phân tích AI' : scanStatuses[scan.status]}</strong>
         <JournalTime value={scan.createdAt} />
       </div>
-      {scan.status === 'completed' && <>
-        {finding && <p><strong>{finding.label}</strong> · {finding.detail}</p>}
-        {scan.recommendation && <p>{scan.recommendation}</p>}
-        {showDetails && <details className="journal-scan-details">
-          <summary>Chi tiết kiểm tra</summary>
-          {scan.findings?.slice(1).map((item) => <p key={item.code}><strong>{item.label}</strong> · {item.detail}</p>)}
-          {possibleCauses.length > 0 && <>
-            <h3>Nguyên nhân có thể</h3>
-            <ul>{possibleCauses.map((item) => <li key={item.label}><strong>{item.label}</strong> · {item.detail}</li>)}</ul>
-          </>}
-          {careSteps.length > 0 && <>
-            <h3>Bước chăm sóc</h3>
-            <ol>{careSteps.map((step) => <li key={step}>{step}</li>)}</ol>
-          </>}
-        </details>}
+      {analysis && <>
+        <p><strong>{analysis.suspectedDisease}</strong> · Mức chắc chắn: {analysis.confidence}</p>
+        <details className="journal-scan-details">
+          <summary>Chi tiết phân tích AI</summary>
+          <h3>Triệu chứng quan sát</h3>
+          <ul>{analysis.symptomsObserved.map((symptom) => <li key={symptom}>{symptom}</li>)}</ul>
+          <h3>Cách xử lý</h3>
+          <ol>{analysis.treatmentSteps.map((step) => <li key={step}>{step}</li>)}</ol>
+          <h3>Khi nào cần hỏi cán bộ khuyến nông</h3>
+          <p>{analysis.consultAgronomistWhen}</p>
+        </details>
       </>}
-      {scan.status === 'failed' && <p className="muted">Mở mục Chụp ảnh để thử lại hoặc gửi ảnh mới.</p>}
+      {!analysis && <p className="muted">Ảnh này chưa có kết quả AI. Mở mục Quét, chọn ảnh trong lịch sử và bấm Phân tích AI.</p>}
     </div>
   </li>;
 }

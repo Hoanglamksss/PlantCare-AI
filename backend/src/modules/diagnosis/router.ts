@@ -7,7 +7,7 @@ import { AttemptWindow } from '../auth/throttle.js';
 import { reservePhoto } from '../media/photos.js';
 import { MissingPhoto, type Analysis, type PhotoServices } from '../media/services.js';
 import { photoUpload, type PhotoUploadSlots } from '../media/upload.js';
-import { isScreeningSpecies, screeningGuidance } from './guidance.js';
+import { isScreeningSpecies } from './guidance.js';
 import { checkCapacity, lockQueue, startDiagnosisWorker } from './queue.js';
 const idSchema = z.uuid().transform((value) => value.toLowerCase());
 const inputSchema = z.strictObject({
@@ -65,16 +65,16 @@ function parse<T>(schema: z.ZodType<T>, data: unknown): T {
   return result.data;
 }
 
-function responseData(row: DiagnosisRow) {
+export function responseData(row: DiagnosisRow) {
   const { id, status, speciesCode, plantId, createdAt, outcome, modelVersion, failureCode, readyPhoto, screening, aiAnalysis } = row;
   return {
     id, status, speciesCode, plantId, createdAt,
-    ...(aiAnalysis && { aiAnalysis }),
+    aiStatus: aiAnalysis ? 'completed' : 'missing',
+    aiAnalysis: aiAnalysis ?? null,
     ...(outcome && { outcome }),
     ...(modelVersion && { modelVersion }),
     ...(screening && {
       findings: screening.findings,
-      ...screeningGuidance(speciesCode, outcome, screening.findings),
     }),
     ...(status === 'failed' && { retryable: readyPhoto && failureCode === 'SCREENING_UNAVAILABLE' }),
   };

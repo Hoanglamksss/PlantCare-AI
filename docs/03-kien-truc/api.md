@@ -9,7 +9,7 @@ Các route sau dùng Bearer token Supabase tại `VITE_CHAT_API_BASE_URL`. Supab
 | Route | Hợp đồng |
 | --- | --- |
 | `POST /api/chat` | `plantId` là UUID tùy chọn cho lượt hỏi hiện tại; backend nạp hồ sơ cây được chọn và đưa vào chỉ dẫn hệ thống. Khi tạo hội thoại, server lưu khóa cây Supabase hoặc `null`. Phản hồi dùng SSE và mở luồng trước khi nạp ngữ cảnh. UUID sai trả `400`; cây không có quyền truy cập trả lỗi SSE rõ ràng. |
-| `POST /api/scan` | Nhận ảnh JPEG đã nén, `speciesCode` và `plantId` tùy chọn; trả JSON gồm bệnh nghi ngờ, mức chắc chắn (`cao`, `trung bình`, `thấp`), triệu chứng quan sát, cách xử lý và thời điểm cần hỏi cán bộ khuyến nông. Nếu model lỗi hoặc JSON không hợp lệ, trả lỗi; không dùng kết quả mẫu. |
+| `POST /api/scan` | Nhận ảnh JPEG đã nén, `speciesCode` và `plantId` tùy chọn; trả JSON gồm bệnh nghi ngờ, mức chắc chắn (`cao`, `trung bình`, `thấp`), triệu chứng quan sát, cách xử lý và thời điểm cần hỏi cán bộ khuyến nông. Dùng JSON schema, tối đa hai lần gọi kể cả lỗi JSON/kết quả bị cắt, ưu tiên model dự phòng ở lần hai; timeout 40 giây mỗi request và 90 giây tổng. Nếu vẫn lỗi thì trả 503, không dùng kết quả mẫu. |
 | `POST /api/schedule` | Nhận `plantId` PlantCare và vị trí tùy chọn; tìm hồ sơ theo `user_id` + `external_id`, tạo bản xem trước AI theo tên/loài/vị trí/ngày trồng/ghi chú và thời tiết. Trả `items` gồm `title`, `activity`, `date`, `note`; không ghi dữ liệu. Người dùng chọn việc/giờ rồi frontend mới lưu qua `POST /api/v1/schedules` với `clientId` chống trùng. |
 
 ## Phiên và quyền
@@ -25,6 +25,8 @@ Các route sau dùng Bearer token Supabase tại `VITE_CHAT_API_BASE_URL`. Supab
 
 ## Điểm cuối
 
+Trong kết quả Quét, `status`, `outcome`, `modelVersion` và `findings` mô tả bước sàng lọc màu lá cũ. `aiStatus: completed` chỉ xuất hiện khi `aiAnalysis` đã lưu; `missing` cần gọi AI và lưu qua `/ai-analysis`, kể cả khi `status` đã là `completed`. API không còn trả `recommendation`, `possibleCauses`, `careSteps` mẫu từ sàng lọc. Thử lại AI đọc ảnh riêng trên cùng diagnosis ID và không tạo bản ghi mới.
+
 | Phương thức và đường dẫn | Quyền | Phản hồi dự kiến |
 | --- | --- | --- |
 | Supabase Auth SDK: `signUp`, `signInWithPassword`, `signOut`, `resetPasswordForEmail` | Công khai | Supabase quản lý luồng xác thực và phiên |
@@ -39,7 +41,7 @@ Các route sau dùng Bearer token Supabase tại `VITE_CHAT_API_BASE_URL`. Supab
 | `PATCH /plants/{plantId}/notes/{logId}` | Chủ sở hữu | `200` sửa `happenedAt` cho ghi chú, giữ ảnh đã gắn |
 | `GET /plants/{plantId}/care-logs/{logId}/photos/{photoId}` · `GET /plants/{plantId}/care-logs/{logId}/photo` | Chủ sở hữu | `200` đọc JPEG theo ID hoặc ảnh đầu tiên, `404` nếu sai chủ hoặc ảnh vắng mặt |
 | `GET /diagnoses` · `POST /diagnoses` | Có phiên | `200` lịch sử, lọc theo `plantId` nếu có; `202` nhận ảnh và xếp công việc nền |
-| `GET /diagnoses/{diagnosisId}` · `GET /diagnoses/{diagnosisId}/photo` | Chủ sở hữu | `200` trạng thái/kết quả (có thể gồm `aiAnalysis`) hoặc ảnh riêng tư với `Cache-Control: private, no-store` |
+| `GET /diagnoses/{diagnosisId}` · `GET /diagnoses/{diagnosisId}/photo` | Chủ sở hữu | `200` trạng thái/kết quả với `aiStatus: completed hoặc missing`, `aiAnalysis: object hoặc null`, hoặc ảnh riêng tư với `Cache-Control: private, no-store` |
 | `POST /diagnoses/{diagnosisId}/ai-analysis` | Chủ sở hữu | `200` lưu JSON phân tích AI đã kiểm tra cấu trúc vào lần quét; không thay thế bằng kết quả mẫu khi dịch vụ AI lỗi |
 | `POST /diagnoses/{diagnosisId}/retry` | Chủ sở hữu | `202` xếp lại chẩn đoán `failed` đủ điều kiện, trả cùng ID và `Location` |
 | `DELETE /diagnoses/{diagnosisId}` | Chủ sở hữu | `204` sau khi bỏ quyền đọc ảnh/kết quả và ghi nhận công việc xóa ảnh bền vững |

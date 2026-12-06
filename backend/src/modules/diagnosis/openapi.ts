@@ -22,10 +22,11 @@ const aiAnalysisSchema = {
 };
 const resultSchema = {
   type: 'object',
-  required: ['id', 'status', 'speciesCode', 'plantId', 'createdAt'],
+  required: ['id', 'status', 'speciesCode', 'plantId', 'createdAt', 'aiStatus', 'aiAnalysis'],
   properties: {
     id: uuid,
-    status: state,
+    status: { ...state, description: 'Trạng thái lưu và sàng lọc ảnh; không xác nhận AI đã hoàn tất.' },
+    aiStatus: { type: 'string', enum: ['completed', 'missing'], description: 'completed chỉ khi đã lưu JSON AI; trạng thái chờ/lỗi của lần gọi hiện tại được hiển thị riêng trên client.' },
     speciesCode: species,
     plantId: { ...uuid, nullable: true },
     createdAt: { type: 'string', format: 'date-time' },
@@ -38,15 +39,6 @@ const resultSchema = {
         properties: { code: { type: 'string' }, label: { type: 'string' }, detail: { type: 'string' } },
       },
     },
-    recommendation: { type: 'string' },
-    possibleCauses: {
-      type: 'array', description: 'Các khả năng cần đối chiếu khi ảnh có dấu hiệu.',
-      items: {
-        type: 'object', required: ['label', 'detail'],
-        properties: { label: { type: 'string' }, detail: { type: 'string' } },
-      },
-    },
-    careSteps: { type: 'array', description: 'Các bước kiểm tra và xử lý tại nhà.', items: { type: 'string' } },
     aiAnalysis: { ...aiAnalysisSchema, nullable: true },
     retryable: { type: 'boolean', description: 'Chỉ xuất hiện khi lần phân tích thất bại.' },
   },

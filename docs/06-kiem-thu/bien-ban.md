@@ -1,5 +1,9 @@
 # Mẫu biên bản kiểm thử và phản hồi CLO2
 
+## Quét AI và phục hồi ảnh đã lưu · 07/12/2026
+
+Backend typecheck/build và 3 test `test-scan-response.mjs` đạt: worker completed nhưng thiếu AI phải trả `aiStatus: missing`, không tự tạo lời khuyên mẫu; AI đã lưu có trạng thái riêng; quyền retry sàng lọc giữ nguyên. Frontend typecheck/build và 7 test `test-scan-analysis.mjs` đạt: phân tích lại ảnh cũ giữ ID, đọc ảnh riêng/tải cây thiếu, lỗi model không lưu, chỉ thành công sau lưu, poll cũ không xóa AI và abort không bắt đầu bước tiếp. Bot có 7 test scan mới và 5 test chat cũ đạt, gồm schema/image payload, fallback cho JSON hỏng/truncated/shape, empty response lỗi, phản hồi bị chặn và cây không có quyền. Probe model thật dùng JPEG hình học giả lập, không dữ liệu người dùng, trả HTTP 200 JSON đúng shape/mức chắc chắn thấp sau lần gọi đầu 503. Chưa kiểm tra chất lượng phân tích ảnh thật hay luồng tài khoản production; deploy và phần còn mở ở [trạng thái](../02-phat-trien/trang-thai.md).
+
 ## Đồng bộ cây theo Supabase UID · 07/12/2026
 
 Lỗi người dùng báo `42501` được đối chiếu với code và policy `plants`: frontend gửi ID PlantCare vào `user_id` thay vì UUID Auth. Sửa helper và cả bốn điểm gọi trong Chat/Quét; lấy UID bằng `auth.getUser()`, dừng ghi khi lỗi hoặc thiếu người dùng. `node --test scripts/test-plant-sync.mjs` đạt 4/4 bằng dữ liệu giả: ID PostgreSQL khác ID Auth, helper lịch dùng đúng UID, retry cùng khóa, phiên lỗi/vắng mặt không ghi DB. Frontend typecheck và Vite build native đạt, bundle `index-cHtgeByS.js`; `git diff --check` đạt. Không đổi RLS/schema hay ghi dữ liệu production; kết quả deploy và phần cần thử thật ở [trạng thái](../02-phat-trien/trang-thai.md).

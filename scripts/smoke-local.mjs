@@ -244,9 +244,12 @@ for (let count = 0; count < 15; count += 1) {
   await delay(1000);
 }
 assert.equal(scan?.status, 'completed');
-assert.ok(['healthy', 'uncertain'].includes(scan.outcome) && scan.recommendation);
-assert.ok(scan.careSteps?.length, 'Kết quả cần có việc thực hiện tại nhà');
-assert.ok(Array.isArray(scan.possibleCauses));
+assert.ok(['healthy', 'uncertain'].includes(scan.outcome));
+assert.equal(scan.aiStatus, 'missing');
+assert.equal(scan.aiAnalysis, null);
+assert.equal(scan.recommendation, undefined, 'Sàng lọc màu lá không tự tạo lời khuyên AI');
+assert.equal(scan.careSteps, undefined);
+assert.equal(scan.possibleCauses, undefined);
 
 const chatPhoto = await (await request('/api/v1/chat', 200, {
   method: 'POST', session: owner, body: { question: 'Xem ảnh cây này', plantId: plant.id, diagnosisId: scanId },
@@ -299,7 +302,7 @@ const journal = await (await request(`${plantPath}/care-logs`, 200, { session: o
 assert.ok(journal.items.findIndex(({ id }) => id === imageNote.id) > journal.items.findIndex(({ id }) => id === textNote.id));
 assert.equal(journal.items.find(({ id }) => id === imageNote.id).photoUrl, imageNote.photoUrl);
 const history = await (await request(`${scans}?plantId=${plant.id}`, 200, { session: owner })).json();
-assert.ok(history.items.some((item) => item.id === scanId && item.status === 'completed' && item.careSteps.length > 0));
+assert.ok(history.items.some((item) => item.id === scanId && item.status === 'completed' && item.aiStatus === 'missing'));
 const foreignHistory = await (await request(`${scans}?plantId=${plant.id}`, 200, { session: visitor })).json();
 assert.deepEqual(foreignHistory.items, []);
 

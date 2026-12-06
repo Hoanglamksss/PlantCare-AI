@@ -9,13 +9,14 @@ import { analyzePlantImage, ChatApiError } from './chat-api';
 import { prepareChatPhoto } from './chat-photo';
 import { syncPlant } from './chat-data';
 import { getSupabaseClient } from './supabase';
+import { analyzeSavedScan, mergeScan, scanAiLabel, withScanAbort } from './scan-analysis';
 import { Dialog, ErrorNotice } from './ui';
 import './diagnosis.css';
 
-const statusText = { queued: 'Đang chờ', processing: 'Đang phân tích', completed: 'Đã kiểm tra', failed: 'Xử lý gián đoạn' };
 const pending = (status: Scan['status']) => status === 'queued' || status === 'processing';
 const cropName = (code: string) => isCropCode(code) ? cropLabels[code] : code;
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' });
+type ScanAttempt = { controller: AbortController; timer: ReturnType<typeof setTimeout>; timedOut: boolean };
 
 export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 'tomato' }: {
   session: Session; onExpired: () => void; initialPlantId?: string; initialCrop?: CropCode;
@@ -31,11 +32,12 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
   const [loading, setLoading] = useState(true);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [selected, setSelected] = useState<Scan | null>(null);
-  const [action, setAction] = useState<'submit' | 'retry' | 'delete' | null>(null);
+  const [action, setAction] = useState<'submit' | 'analyze' | 'retry' | 'delete' | null>(null);
   const [error, setError] = useState('');
   const [historyError, setHistoryError] = useState('');
   const [pollError, setPollError] = useState('');
   const [aiError, setAiError] = useState('');
+  const [aiPendingId, setAiPendingId] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -44,7 +46,18 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
   const cameraInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const resultAnchor = useRef<HTMLElement>(null);
+  const aiAttempt = useRef<ScanAttempt | null>(null);
+  const mounted = useRef(true);
+  const openRequest = useRef(0);
 
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      const attempt = aiAttempt.current;
+      if (attempt) { clearTimeout(attempt.timer); attempt.controller.abort(); }
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -61,7 +74,11 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
       }).catch((failure) => { if (!controller.signal.aborted) setError(displayError(failure, onExpired)); })
         .finally(() => { if (!controller.signal.aborted) setPlantsBusy(false); });
     }
-    void request<Page<Scan>>('/diagnoses', { signal: controller.signal }).then(setHistory).catch((failure) => {
+    void request<Page<Scan>>('/diagnoses', { signal: controller.signal }).then((page) => {
+      if (!controller.signal.aborted) setHistory((current) => ({ ...page,
+        items: page.items.map((scan) => mergeScan(current.items.find(({ id }) => id === scan.id), scan)),
+      }));
+    }).catch((failure) => {
       if (!controller.signal.aborted) setHistoryError(displayError(failure, onExpired));
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -69,6 +86,7 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
 
   const selectedId = selected?.id;
   const isPending = selected ? pending(selected.status) : false;
+  const isAiPending = !!selectedId && aiPendingId === selectedId;
   useEffect(() => {
     if (selectedId && window.matchMedia('(max-width: 48rem)').matches) {
       resultAnchor.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -85,8 +103,8 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
         const scan = await request<Scan>(`/diagnoses/${selectedId}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
         setPollError('');
-        setSelected((current) => current?.id === scan.id ? scan : current);
-        setHistory((current) => ({ ...current, items: current.items.map((item) => item.id === scan.id ? scan : item) }));
+        setSelected((current) => current?.id === scan.id ? mergeScan(current, scan) : current);
+        setHistory((current) => ({ ...current, items: current.items.map((item) => item.id === scan.id ? mergeScan(item, scan) : item) }));
         if (!pending(scan.status)) return;
       } catch (failure) {
         if (controller.signal.aborted) return;
@@ -145,50 +163,117 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
     else cameraInput.current?.click();
   }
 
+  function beginAttempt() {
+    const attempt: ScanAttempt = {
+      controller: new AbortController(), timedOut: false,
+      timer: setTimeout(() => {
+        attempt.timedOut = true;
+        attempt.controller.abort();
+      }, 120_000),
+    };
+    aiAttempt.current = attempt;
+    return attempt;
+  }
+
+  function canUpdate(attempt: ScanAttempt) {
+    return mounted.current && aiAttempt.current === attempt;
+  }
+
+  function finishAttempt(attempt: ScanAttempt) {
+    clearTimeout(attempt.timer);
+    if (canUpdate(attempt)) {
+      aiAttempt.current = null;
+      setAiPendingId(null);
+      setAction(null);
+    }
+  }
+
+  function attemptError(failure: unknown, attempt: ScanAttempt) {
+    if (attempt.timedOut) return 'Phân tích AI quá thời gian chờ. Hãy thử lại với ảnh đã lưu.';
+    if (failure instanceof ChatApiError && failure.kind === 'auth') onExpired();
+    if (failure instanceof ApiError) return displayError(failure, onExpired);
+    return failure instanceof Error ? failure.message : 'Không thể phân tích ảnh bằng AI. Hãy thử lại.';
+  }
+
+  async function analyzeScan(scan: Scan, attempt: ScanAttempt, original?: File) {
+    const client = getSupabaseClient();
+    return analyzeSavedScan(scan, {
+      loadPlant: async (id, signal) => {
+        const plant = await request<Plant>(`/plants/${encodeURIComponent(id)}`, { signal });
+        if (canUpdate(attempt) && !signal?.aborted) {
+          setPlants((current) => current.some((item) => item.id === plant.id) ? current : [...current, plant]);
+        }
+        return plant;
+      },
+      syncPlant: (plant) => syncPlant(client, plant),
+      loadPhoto: (id, signal) => requestBlob(`/diagnoses/${encodeURIComponent(id)}/photo`, signal),
+      preparePhoto: (photo) => prepareChatPhoto(photo, 8 * 1024 * 1024),
+      analyze: (input, signal) => analyzePlantImage(client, input, signal),
+      save: (id, aiAnalysis, signal) => request<Scan>(`/diagnoses/${encodeURIComponent(id)}/ai-analysis`, {
+        method: 'POST', body: aiAnalysis, signal,
+      }),
+    }, { original, plants, signal: attempt.controller.signal });
+  }
+
+  function acceptAnalysis(scan: Scan) {
+    setSelected((current) => current?.id === scan.id ? mergeScan(current, scan) : current);
+    setHistory((current) => ({ ...current, items: current.items.map((item) => item.id === scan.id ? mergeScan(item, scan) : item) }));
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!file || action) return;
+    if (!file || action || aiAttempt.current) return;
+    const original = file;
+    openRequest.current++;
+    const attempt = beginAttempt();
     setAction('submit');
     setError('');
     setPollError('');
     setAiError('');
     const body = new FormData();
-    body.append('image', file);
+    body.append('image', original);
     body.append('speciesCode', species);
     if (plantId) body.append('plantId', plantId);
+    let openedResult = false;
     try {
       requestKey.current ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), (value) => value.toString(16).padStart(2, '0')).join('');
-      const created = await request<Pick<Scan, 'id' | 'status'>>('/diagnoses', {
-        method: 'POST', body, idempotencyKey: requestKey.current,
-      });
-      let scan = await request<Scan>(`/diagnoses/${created.id}`);
+      const created = await withScanAbort(request<Pick<Scan, 'id' | 'status'>>('/diagnoses', {
+        method: 'POST', body, idempotencyKey: requestKey.current, signal: attempt.controller.signal,
+      }), attempt.controller.signal);
+      if (!canUpdate(attempt)) return;
+      setAiPendingId(created.id);
+      const scan = await withScanAbort(request<Scan>(`/diagnoses/${created.id}`, { signal: attempt.controller.signal }), attempt.controller.signal);
+      if (!canUpdate(attempt)) return;
       setSelected(scan);
+      openedResult = true;
       setHistory((current) => ({ ...current, items: [scan, ...current.items.filter(({ id }) => id !== scan.id)] }));
       setFile(null);
       requestKey.current = '';
-      try {
-        const client = getSupabaseClient();
-        const selectedPlant = plants.find((plant) => plant.id === plantId);
-        if (plantId && !selectedPlant) throw new Error('Không tìm thấy hồ sơ cây đã chọn. Hãy chọn lại cây rồi thử lại.');
-        if (selectedPlant) await syncPlant(client, selectedPlant);
-        const image = await prepareChatPhoto(file, 8 * 1024 * 1024);
-        const aiAnalysis = await analyzePlantImage(client, {
-          image,
-          speciesCode: species,
-          ...(plantId ? { plantId } : {}),
-        });
-        scan = await request<Scan>(`/diagnoses/${created.id}/ai-analysis`, {
-          method: 'POST',
-          body: aiAnalysis,
-        });
-        setSelected(scan);
-        setHistory((current) => ({ ...current, items: current.items.map((item) => item.id === scan.id ? scan : item) }));
-      } catch (failure) {
-        if (failure instanceof ChatApiError && failure.kind === 'auth') onExpired();
-        setAiError(failure instanceof Error ? failure.message : 'Không thể phân tích ảnh bằng AI. Hãy thử lại.');
+      const analyzed = await analyzeScan(scan, attempt, original);
+      if (canUpdate(attempt)) acceptAnalysis(analyzed);
+    } catch (failure) {
+      if (canUpdate(attempt)) {
+        const message = attemptError(failure, attempt);
+        if (openedResult) setAiError(message);
+        else setError(message);
       }
-    } catch (failure) { setError(displayError(failure, onExpired)); }
-    finally { setAction(null); }
+    } finally { finishAttempt(attempt); }
+  }
+
+  async function retryAi() {
+    if (!selected || action || aiAttempt.current) return;
+    const scan = selected;
+    const attempt = beginAttempt();
+    setAction('analyze');
+    setAiPendingId(scan.id);
+    setAiError('');
+    setPollError('');
+    try {
+      const analyzed = await analyzeScan(scan, attempt);
+      if (canUpdate(attempt)) acceptAnalysis(analyzed);
+    } catch (failure) {
+      if (canUpdate(attempt)) setAiError(attemptError(failure, attempt));
+    } finally { finishAttempt(attempt); }
   }
 
   async function loadPlants() {
@@ -208,22 +293,36 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
     setHistoryError('');
     try {
       const more = await request<Page<Scan>>(cursor ? `/diagnoses?cursor=${encodeURIComponent(cursor)}` : '/diagnoses');
-      setHistory((current) => ({ ...more, items: cursor ? [...current.items, ...more.items] : more.items }));
+      setHistory((current) => {
+        const refreshed = more.items.map((scan) => mergeScan(current.items.find(({ id }) => id === scan.id), scan));
+        return { ...more, items: cursor ? [...current.items, ...refreshed] : refreshed };
+      });
     } catch (failure) { setHistoryError(displayError(failure, onExpired)); }
     finally { setHistoryBusy(false); }
   }
 
   async function openScan(scan: Scan) {
-    setSelected(scan);
+    const requestNumber = ++openRequest.current;
+    setSelected((current) => mergeScan(current, scan));
     setPollError('');
     setAiError('');
     try {
       const refreshed = await request<Scan>(`/diagnoses/${scan.id}`);
+      if (!mounted.current || openRequest.current !== requestNumber) return;
       setSelected((current) => current?.id === refreshed.id
-        ? { ...refreshed, aiAnalysis: refreshed.aiAnalysis ?? current.aiAnalysis }
+        ? mergeScan(current, refreshed)
         : current);
-      setHistory((current) => ({ ...current, items: current.items.map((item) => item.id === refreshed.id ? refreshed : item) }));
-    } catch (failure) { setPollError(displayError(failure, onExpired)); }
+      setHistory((current) => ({ ...current, items: current.items.map((item) => item.id === refreshed.id ? mergeScan(item, refreshed) : item) }));
+    } catch (failure) {
+      if (mounted.current && openRequest.current === requestNumber) setPollError(displayError(failure, onExpired));
+    }
+  }
+
+  function closeResult() {
+    openRequest.current++;
+    setSelected(null);
+    setPollError('');
+    setAiError('');
   }
 
   async function updateScan(operation: 'retry' | 'delete') {
@@ -241,14 +340,14 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
       } else {
         await request(`${base}/retry`, { method: 'POST' });
         const scan = await request<Scan>(base);
-        setSelected((current) => current?.id === scan.id ? scan : current);
-        setHistory((current) => ({ ...current, items: current.items.map((item) => item.id === scan.id ? scan : item) }));
+        setSelected((current) => current?.id === scan.id ? mergeScan(current, scan) : current);
+        setHistory((current) => ({ ...current, items: current.items.map((item) => item.id === scan.id ? mergeScan(item, scan) : item) }));
       }
     } catch (failure) {
       setPollError(displayError(failure, onExpired));
       if (operation === 'retry') {
         const currentScan = await request<Scan>(`/diagnoses/${id}`).catch(() => null);
-        if (currentScan) setSelected((current) => current?.id === id ? currentScan : current);
+        if (currentScan) setSelected((current) => current?.id === id ? mergeScan(current, currentScan) : current);
       }
     } finally { setAction(null); }
   }
@@ -291,7 +390,7 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
         </div>
       </form> : <section className="scan-result" data-outcome={selected.outcome} aria-labelledby="scan-title" ref={resultAnchor}>
           <header className="scan-result-heading">
-            <button type="button" aria-label="Kiểm tra ảnh khác" disabled={!!action} onClick={() => { setSelected(null); setPollError(''); }}><ArrowLeft size={22} aria-hidden="true" /></button>
+            <button type="button" aria-label="Kiểm tra ảnh khác" disabled={!!action} onClick={closeResult}><ArrowLeft size={22} aria-hidden="true" /></button>
             <h1 id="scan-title">Kết quả kiểm tra</h1>
             <span aria-hidden="true" />
           </header>
@@ -303,13 +402,13 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
               : <span className="scan-result-photo-placeholder" role="status">{photoError || 'Đang tải ảnh đã kiểm tra…'}</span>}
             <div>
               <span className="scan-crop-label">{cropName(selected.speciesCode)}</span>
-              <h2>{selected.aiAnalysis?.suspectedDisease ?? (isPending ? statusText[selected.status] : 'Chưa có phân tích AI')}</h2>
+              <h2>{selected.aiAnalysis?.suspectedDisease ?? scanAiLabel(selected, isAiPending, !!aiError)}</h2>
               <span className={`scan-result-badge ${selected.aiAnalysis?.confidence === 'cao' ? 'is-clear' : ''}`} role="status">
-                {selected.aiAnalysis ? `Mức chắc chắn: ${selected.aiAnalysis.confidence}` : statusText[selected.status]}
+                {selected.aiAnalysis ? `Mức chắc chắn: ${selected.aiAnalysis.confidence}` : scanAiLabel(selected, isAiPending, !!aiError)}
               </span>
             </div>
           </div>
-            {isPending && !selected.aiAnalysis && <SproutLoader>Đang kiểm tra ảnh lá…</SproutLoader>}
+            {isAiPending && <SproutLoader>Đang phân tích ảnh bằng AI và lưu kết quả…</SproutLoader>}
             {selected.aiAnalysis && <>
               <p className="scan-result-description">{selected.aiAnalysis.suspectedDisease}</p>
               <div className={`scan-result-callout ${selected.aiAnalysis.confidence === 'cao' ? 'is-clear' : ''}`}>
@@ -323,14 +422,15 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
               {!!selected.aiAnalysis.treatmentSteps.length && <section className="scan-advice scan-care"><h3>Cách xử lý</h3><ol>{selected.aiAnalysis.treatmentSteps.map((step) => <li key={step}>{step}</li>)}</ol></section>}
               <section className="scan-advice"><h3>Khi nào cần hỏi cán bộ khuyến nông</h3><p>{selected.aiAnalysis.consultAgronomistWhen}</p></section>
             </>}
-            {!selected.aiAnalysis && !isPending && !aiError && <p className="muted">Lượt quét này chưa có kết quả AI. Hãy gửi ảnh mới để phân tích; không thay bằng kết quả mẫu.</p>}
-            {selected.status === 'failed' && <p className="muted">Lần lưu ảnh bị gián đoạn. {selected.retryable ? 'Bạn có thể thử lại với cùng ảnh.' : 'Hãy gửi một ảnh mới.'}</p>}
+            {!selected.aiAnalysis && !isAiPending && !aiError && <p className="muted">Ảnh đã được lưu nhưng chưa có phân tích AI. Bạn có thể phân tích ảnh này ngay bên dưới.</p>}
+            {selected.status === 'failed' && !selected.aiAnalysis && <p className="muted">Bước sàng lọc ảnh trước đó bị gián đoạn. Bạn vẫn có thể thử phân tích AI từ ảnh đã lưu.</p>}
             <div className="scan-result-actions">
-              <button className="button button-primary" type="button" disabled={!!action} onClick={() => { setSelected(null); setPollError(''); }}><Camera size={18} aria-hidden="true" /> Kiểm tra ảnh khác</button>
+              {!selected.aiAnalysis && <button className="button button-primary" type="button" disabled={!!action} onClick={() => void retryAi()}><ScanLine size={18} aria-hidden="true" />{isAiPending ? 'Đang phân tích AI…' : aiError ? 'Thử lại phân tích AI' : 'Phân tích AI ảnh đã lưu'}</button>}
+              <button className="button button-primary" type="button" disabled={!!action} onClick={closeResult}><Camera size={18} aria-hidden="true" /> Kiểm tra ảnh khác</button>
               <a className="button button-secondary" href={`#chat?crop=${encodeURIComponent(selected.speciesCode)}${selected.plantId ? `&plant=${encodeURIComponent(selected.plantId)}` : ''}`}><Leaf size={18} aria-hidden="true" /> Hỏi tiếp trong Chat AI</a>
             </div>
             <div className="scan-result-utilities">
-              {selected.retryable && <button className="button button-secondary" disabled={!!action} onClick={() => void updateScan('retry')}>Thử lại</button>}
+              {selected.retryable && <button className="button button-secondary" disabled={!!action} onClick={() => void updateScan('retry')}>Thử lại bước sàng lọc ảnh</button>}
               <button className="button button-plain" disabled={!!action} onClick={() => setDeleting(true)}><Trash2 size={16} aria-hidden="true" /> Xóa ảnh</button>
             </div>
           <small className="scan-limit">Kết quả được lưu trong lịch sử. {photoUrl && <a href={photoUrl} target="_blank" rel="noreferrer">Xem ảnh đã kiểm tra</a>}</small>
@@ -340,7 +440,7 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
         <ErrorNotice message={historyError} />
         {loading ? <Skeleton label="Đang tải lịch sử…"/> : !history.items.length && !historyError ? <p className="muted">Bạn chưa kiểm tra ảnh nào.</p> : null}
         {history.items.map((scan) => <button className="scan-history-item" key={scan.id} disabled={!!action} onClick={() => void openScan(scan)}>
-          <span><strong>{cropName(scan.speciesCode)}</strong><small>{dateFormat.format(new Date(scan.createdAt))}</small></span><span>{statusText[scan.status]}<ChevronRight size={17} aria-hidden="true" /></span>
+          <span><strong>{cropName(scan.speciesCode)}</strong><small>{dateFormat.format(new Date(scan.createdAt))}</small></span><span>{scanAiLabel(scan, aiPendingId === scan.id, selectedId === scan.id && !!aiError)}<ChevronRight size={17} aria-hidden="true" /></span>
         </button>)}
         {history.nextCursor && <button className="button button-secondary" disabled={historyBusy || !!action} onClick={() => void loadHistory(history.nextCursor!)}>Xem thêm</button>}
       </section>

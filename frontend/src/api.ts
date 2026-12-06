@@ -32,10 +32,8 @@ export type Scan = {
   createdAt: string;
   outcome?: 'healthy' | 'uncertain' | 'disease';
   findings?: { code: string; label: string; detail: string }[];
-  possibleCauses?: { label: string; detail: string }[];
-  careSteps?: string[];
-  recommendation?: string;
-  aiAnalysis?: AiScanAnalysis;
+  aiStatus?: 'completed' | 'missing';
+  aiAnalysis?: AiScanAnalysis | null;
   retryable?: boolean;
 };
 
