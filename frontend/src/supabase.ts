@@ -1,8 +1,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export class SupabaseSetupError extends Error {}
+export class SupabaseSessionError extends Error {}
 
 let cached: { url: string; publishableKey: string; client: SupabaseClient } | undefined;
+let refreshInFlight: Promise<string> | undefined;
+let signOutInFlight: Promise<void> | undefined;
 
 export function getSupabaseClient(): SupabaseClient {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim();
@@ -45,11 +48,40 @@ export async function freshAccessToken(): Promise<string | null> {
   if (!data.session) return null;
 
   if ((data.session.expires_at ?? 0) <= Math.floor(Date.now() / 1000) + 30) {
-    const refreshed = await client.auth.refreshSession();
-    if (refreshed.error || !refreshed.data.session) {
-      throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-    }
-    return refreshed.data.session.access_token;
+    return refreshAccessToken();
   }
   return data.session.access_token;
+}
+
+export async function refreshAccessToken(client = getSupabaseClient()): Promise<string> {
+  if (refreshInFlight) return refreshInFlight;
+  const refresh = (async () => {
+    const { data, error } = await client.auth.refreshSession();
+    if (error || !data.session) {
+      await clearLocalSession(client);
+      throw new SupabaseSessionError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+    }
+    return data.session.access_token;
+  })();
+  refreshInFlight = refresh;
+  try {
+    return await refresh;
+  } finally {
+    if (refreshInFlight === refresh) refreshInFlight = undefined;
+  }
+}
+
+export async function clearLocalSession(client = getSupabaseClient()): Promise<void> {
+  if (!signOutInFlight) {
+    const signOut = client.auth.signOut({ scope: 'local' }).then(({ error }) => {
+      if (error) throw new SupabaseSessionError('Không thể xóa phiên cũ. Vui lòng đăng xuất rồi đăng nhập lại.');
+    });
+    signOutInFlight = signOut;
+  }
+  const signOut = signOutInFlight;
+  try {
+    await signOut;
+  } finally {
+    if (signOutInFlight === signOut) signOutInFlight = undefined;
+  }
 }

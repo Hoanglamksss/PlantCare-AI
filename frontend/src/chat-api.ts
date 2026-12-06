@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { freshAccessToken } from './supabase';
+import { clearLocalSession, freshAccessToken, refreshAccessToken, SupabaseSessionError } from './supabase';
 
 export type ChatSource = { n: number; title: string; url: string | null };
 export type ChatImage = { mimeType: 'image/jpeg'; data: string };
@@ -48,7 +48,15 @@ function apiBaseUrl() {
 }
 
 async function accessToken() {
-  const token = await freshAccessToken();
+  let token: string | null;
+  try {
+    token = await freshAccessToken();
+  } catch (error) {
+    if (error instanceof SupabaseSessionError) {
+      throw new ChatApiError(error.message, 'auth', 401);
+    }
+    throw error;
+  }
   if (!token) {
     throw new ChatApiError('Phiên Supabase đã hết hạn. Hãy đăng nhập lại để tiếp tục.', 'auth', 401);
   }
@@ -78,11 +86,24 @@ async function fetchAuthorized(
 
   let response = await makeRequest(await accessToken());
   if (response.status === 401) {
-    const refreshed = await client.auth.refreshSession();
-    if (refreshed.error || !refreshed.data.session?.access_token) {
-      throw new ChatApiError('Phiên Supabase đã hết hạn. Hãy đăng nhập lại để tiếp tục.', 'auth', 401);
+    try {
+      response = await makeRequest(await refreshAccessToken(client));
+    } catch (error) {
+      if (error instanceof SupabaseSessionError) {
+        throw new ChatApiError(error.message, 'auth', 401);
+      }
+      throw error;
     }
-    response = await makeRequest(refreshed.data.session.access_token);
+    if (response.status === 401) {
+      try {
+        await clearLocalSession(client);
+      } catch (error) {
+        if (error instanceof SupabaseSessionError) {
+          throw new ChatApiError(error.message, 'auth', 401);
+        }
+        throw error;
+      }
+    }
   }
   return response;
 }

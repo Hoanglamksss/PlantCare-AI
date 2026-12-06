@@ -1,5 +1,5 @@
 import {upload} from './upload';
-import { freshAccessToken, getSupabaseClient, SupabaseSetupError } from './supabase';
+import { clearLocalSession, freshAccessToken, refreshAccessToken, SupabaseSessionError, SupabaseSetupError } from './supabase';
 export type Session = {
   user: {
     id: string;
@@ -115,8 +115,21 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   };
   let response = await makeRequest(token);
   if (response.status === 401 && token) {
-    const { data, error } = await getSupabaseClient().auth.refreshSession();
-    if (!error && data.session) response = await makeRequest(data.session.access_token);
+    try {
+      response = await makeRequest(await refreshAccessToken());
+    } catch (error) {
+      if (error instanceof SupabaseSessionError) {
+        throw new ApiError(401, error.message, 'AUTH_REQUIRED');
+      }
+      throw error;
+    }
+    if (response.status === 401) {
+      try {
+        await clearLocalSession();
+      } catch (error) {
+        throw new ApiError(401, error instanceof Error ? error.message : 'Vui lòng đăng nhập lại.', 'AUTH_REQUIRED');
+      }
+    }
   }
 
   if (!response.ok) {
