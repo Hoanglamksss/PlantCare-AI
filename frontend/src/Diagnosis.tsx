@@ -170,7 +170,7 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
         const client = getSupabaseClient();
         const selectedPlant = plants.find((plant) => plant.id === plantId);
         if (plantId && !selectedPlant) throw new Error('Không tìm thấy hồ sơ cây đã chọn. Hãy chọn lại cây rồi thử lại.');
-        if (selectedPlant) await syncPlant(client, session.user.id, selectedPlant);
+        if (selectedPlant) await syncPlant(client, selectedPlant);
         const image = await prepareChatPhoto(file, 8 * 1024 * 1024);
         const aiAnalysis = await analyzePlantImage(client, {
           image,

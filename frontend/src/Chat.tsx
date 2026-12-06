@@ -215,7 +215,7 @@ export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
     let active = true;
     setPlantSyncing(true);
     setPlantSyncError('');
-    void syncPlant(client, session.user.id, selectedPlant)
+    void syncPlant(client, selectedPlant)
       .then(() => { if (active) setPlantSyncing(false); })
       .catch((failure: unknown) => {
         if (active) {
@@ -392,7 +392,7 @@ export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
       if (plantIdForMessage) {
         const plant = plants.find(({ id }) => id === plantIdForMessage);
         if (!plant) throw new Error('Không tìm thấy hồ sơ cây đang chọn. Hãy chọn lại cây rồi thử lại.');
-        await syncPlant(client, session.user.id, plant);
+        await syncPlant(client, plant);
       }
       await streamChat(client, {
         message: text,
@@ -523,7 +523,7 @@ export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
     try {
       const position = includeLocation ? await getOptionalPosition() : undefined;
       if (includeLocation && !position) setLocationNotice('Không lấy được vị trí; bản xem trước vẫn được tạo mà không có dữ liệu thời tiết.');
-      await syncPlantForSchedule(client, session.user.id, plant);
+      await syncPlantForSchedule(client, plant);
       const suggestions = await generateCarePlan(client, plant.id, position);
       setSchedulePreview({
         plant,

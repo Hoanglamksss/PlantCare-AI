@@ -1,5 +1,9 @@
 # Mẫu biên bản kiểm thử và phản hồi CLO2
 
+## Đồng bộ cây theo Supabase UID · 07/12/2026
+
+Lỗi người dùng báo `42501` được đối chiếu với code và policy `plants`: frontend gửi ID PlantCare vào `user_id` thay vì UUID Auth. Sửa helper và cả bốn điểm gọi trong Chat/Quét; lấy UID bằng `auth.getUser()`, dừng ghi khi lỗi hoặc thiếu người dùng. `node --test scripts/test-plant-sync.mjs` đạt 4/4 bằng dữ liệu giả: ID PostgreSQL khác ID Auth, helper lịch dùng đúng UID, retry cùng khóa, phiên lỗi/vắng mặt không ghi DB. Frontend typecheck và Vite build native đạt, bundle `index-cHtgeByS.js`; `git diff --check` đạt. Không đổi RLS/schema hay ghi dữ liệu production; kết quả deploy và phần cần thử thật ở [trạng thái](../02-phat-trien/trang-thai.md).
+
 ## Rà soát và triển khai · 07/12/2026
 
 - Backend `ad27ae5`, chatbot `249639a` đã tự deploy từ `main` và đạt `live` trên Render; deploy ID và phần còn mở ở [trạng thái bàn giao](../02-phat-trien/trang-thai.md). Frontend production phục vụ `index-WSH_x9iZ.js`, trùng bản build local.

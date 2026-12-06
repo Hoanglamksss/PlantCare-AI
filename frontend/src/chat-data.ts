@@ -91,10 +91,14 @@ export async function deleteAllConversations(client: SupabaseClient) {
   return deleted;
 }
 
-export async function syncPlant(client: SupabaseClient, userId: string, plant: Plant) {
+export async function syncPlant(client: SupabaseClient, plant: Plant) {
+  const { data, error: authError } = await client.auth.getUser();
+  if (authError || !data.user) {
+    fail('Phiên đăng nhập Supabase đã hết hạn. Vui lòng đăng nhập lại để đồng bộ cây.');
+  }
   const { error } = await client.from('plants').upsert({
     id: plant.id,
-    user_id: userId,
+    user_id: data.user.id,
     external_id: plant.id,
     name: plant.nickname,
     species: plant.speciesName,
@@ -105,6 +109,6 @@ export async function syncPlant(client: SupabaseClient, userId: string, plant: P
   if (error) fail('Không đồng bộ được cây sang tài khoản Supabase. Hãy kiểm tra quyền truy cập và thử lại.');
 }
 
-export async function syncPlantForSchedule(client: SupabaseClient, userId: string, plant: Plant) {
-  await syncPlant(client, userId, plant);
+export async function syncPlantForSchedule(client: SupabaseClient, plant: Plant) {
+  await syncPlant(client, plant);
 }

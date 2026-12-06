@@ -16,6 +16,7 @@ Các route sau dùng Bearer token Supabase tại `VITE_CHAT_API_BASE_URL`. Supab
 
 - Supabase Auth quản lý đăng ký, đăng nhập, đăng xuất, đặt lại mật khẩu, phiên và refresh token. Frontend gửi `Authorization: Bearer <access_token>`; backend xác minh chữ ký qua Supabase JWKS, `iss`, `aud=authenticated` và `exp` trên từng request. API không nhận token cookie cũ.
 - Backend tạo/liên kết hồ sơ PostgreSQL lần đầu khi xác minh JWT. Tài khoản cũ chỉ được liên kết theo đúng email khi claim email đã xác thực; `accounts.id` nội bộ và khóa ngoại hiện có được giữ. `accounts.supabase_user_id` lưu UUID Supabase.
+- `GET /auth/me` trả `user.id = accounts.id` của PlantCare. Khi ghi trực tiếp bảng Supabase, frontend phải lấy UUID Auth từ phiên Supabase (đồng bộ cây dùng `auth.getUser().data.user.id`) để khớp `auth.uid()` trong RLS; không dùng ID PlantCare cho `plants.user_id`.
 - Vai trò Admin chỉ lấy từ `app_metadata.role` trong JWT đã xác minh; `user_metadata` chỉ được dùng cho thông tin hồ sơ. Route Admin kiểm tra quyền ở backend. Cấp vai trò trong Supabase Admin API, không qua form frontend.
 - Tính năng chính yêu cầu claim `email_verified` đã ký trong access token. Cấu hình Supabase Custom Access Token Hook để bổ sung claim này nếu dự án chưa phát hành nó; nếu thiếu, tài khoản vẫn có thể mở `/auth/me` và hồ sơ nhưng bị chặn ở chức năng cần xác thực.
 - API kiểm tra `Origin` chính xác cho mọi thao tác ghi từ trình duyệt. Cấu hình `APP_ORIGIN` và `APP_ADDITIONAL_ORIGINS` bằng các origin HTTPS cần dùng; không còn cookie/CSRF phiên riêng.
