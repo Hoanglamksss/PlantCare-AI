@@ -1,6 +1,6 @@
 # Trạng thái bàn giao
 
-**06/12/2026 · Supabase Auth dùng chung đã được đưa lên production.** Nhánh `main` hiện ở commit `d11b2ed`; backend/frontend build đạt, backend Render ready và Vercel phục vụ bundle mới. Lỗi 401 phát sinh từ frontend production cũ gọi `/auth/me` theo cookie, không theo Bearer; sau deploy, phiên khách không còn gọi endpoint đó. Cần xác minh đăng nhập thật sau khi người dùng đăng nhập lại. Hook email, cấp Admin và xoay khóa còn mở. Đọc trang này trước; chỉ mở tài liệu thuộc phần đang làm. [Lịch sử các phiên](lich-su-phien.md) · [Quyết định](quyet-dinh.md) · [Mục lục](../../README.md)
+**06/12/2026 · Supabase Auth dùng chung và xử lý phiên hết hạn đã được đưa lên production.** Nhánh `main` hiện ở commit `9fd0dfc`; frontend/backend build đạt, backend Render ready và Vercel phục vụ bundle mới. Session cũ bị 401 giờ được refresh một lần, xóa local nếu bị từ chối, và các lần kiểm tra tài khoản trùng được gộp. Browser test với session giả/429 xác nhận chỉ một lần gọi `/auth/me` và refresh, sau đó session bị xóa. Cần người dùng đăng nhập lại để xác minh tài khoản thật. Hook email, cấp Admin và xoay khóa còn mở. Đọc trang này trước; chỉ mở tài liệu thuộc phần đang làm. [Lịch sử các phiên](lich-su-phien.md) · [Quyết định](quyet-dinh.md) · [Mục lục](../../README.md)
 
 ## Đã có trong mã nguồn
 
@@ -16,6 +16,7 @@
 ## Bằng chứng
 
 - 06/12/2026 · Chẩn đoán 401 production: Vercel trước đó phục vụ `index-G7xbOVuc.js` từ `main` cũ, nơi app gọi `/auth/me` bằng cookie phiên cũ; hợp đồng backend hiện tại dùng Bearer Supabase. Fast-forward `main` lên `d11b2ed`; Vercel sau đó phục vụ `index-CoGeTxof.js`. Kiểm tra browser session mới ở trạng thái guest xác nhận không phát sinh request `/api/v1/auth/me`; `/health/ready` backend trả 200. Người dùng cần đăng nhập lại để tạo Supabase session mới; chưa kiểm tra đăng nhập bằng tài khoản thật trong browser.
+- 06/12/2026 · Ảnh console mới cho thấy session lưu cũ bị `/auth/me` từ chối, sau đó refresh Supabase gặp `over_request_rate_limit`. Đã gộp refresh concurrent, xóa session local khi refresh bị lỗi hoặc token mới vẫn 401, và gộp yêu cầu `/auth/me` trùng lúc khởi động (bỏ xử lý `INITIAL_SESSION` trùng với `getSession`). Vercel phục vụ `index-F4vzf1ew.js`; Playwright trên production với session giả và phản hồi 401/429 giả ghi nhận đúng một `/auth/me`, một refresh, session bị xóa và UI về guest. Không gửi request thử nghiệm tới Supabase thật. Người dùng cần đăng nhập lại; chưa xác minh tài khoản thật.
 
 - 06/12/2026 · `plant-bot/server.js` đã hỗ trợ hỏi theo `plantId`, kiểm tra cây trước khi tạo hội thoại và trả các lời nhắc vừa lưu kèm ID. Kiểm tra cú pháp và 8 ca qua router Express với Supabase/Gemini giả lập đều đạt, gồm cả hỏi tiếp và lỗi đọc/ghi. Bước tiếp theo trên staging là xác nhận cột `conversations.plant_id` nhận UUID hoặc `null`, quyền đọc cây qua RLS và ID trong phản hồi tạo lịch.
 
