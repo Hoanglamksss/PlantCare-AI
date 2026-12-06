@@ -79,6 +79,10 @@ export function createApp(config: Config, pool: Pool): Express {
          AND to_regclass('weather_provider_backoff') IS NOT NULL
          AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('accounts')
               AND NOT attisdropped AND attname = 'supabase_user_id')
+         AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('user_plants')
+              AND NOT attisdropped AND attname = 'vi_tri')
+         AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('diagnoses')
+              AND NOT attisdropped AND attname = 'ket_qua_ai')
          AND (SELECT count(*) FROM pg_attribute WHERE attrelid = to_regclass('care_logs')
               AND NOT attisdropped AND attname IN ('tai_khoan_id', 'la_ghi_chu')) = 2
          AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('community_plant_posts')

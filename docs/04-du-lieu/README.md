@@ -4,7 +4,7 @@ PostgreSQL giữ tài khoản, danh mục, nhật ký, chẩn đoán và công v
 
 [Ràng buộc SQL](rang-buoc.md) · [Vòng đời dữ liệu](vong-doi-du-lieu.md) · [Hợp đồng API](../03-kien-truc/api.md)
 
-[Ảnh sơ đồ bản 0.5](../07-so-do/README.md) là snapshot lịch sử dựng ngày 19/11/2026 từ metadata PostgreSQL đã áp dụng `0001`–`0011`; sơ đồ chưa thể hiện các phần mở rộng sau đó. `0019` đã thêm cache thời tiết. Migration `0020` hiện chỉ là bản nháp chưa chạy: thêm vị trí trồng và JSON phân tích AI. SQL cho bảng `plants` Supabase cũng được soạn riêng để thêm `external_id`; không có migration nào được chạy trong công việc hiện tại. Kết quả kiểm tra ghi ở [trạng thái](../02-phat-trien/trang-thai.md). [Bản nháp thiết kế cũ](du-thao/README.md) chỉ để tham khảo lịch sử.
+[Ảnh sơ đồ bản 0.5](../07-so-do/README.md) là snapshot lịch sử dựng ngày 19/11/2026 từ metadata PostgreSQL đã áp dụng `0001`–`0011`; sơ đồ chưa thể hiện các phần mở rộng sau đó. `0019` đã thêm cache thời tiết. Ngày 07/12/2026 xác minh log Render đã áp dụng `0020`, thêm vị trí trồng và JSON phân tích AI. Truy vấn chỉ đọc metadata Supabase xác nhận `plants.external_id` cùng unique index theo chủ đã tồn tại. Kết quả kiểm tra ghi ở [trạng thái](../02-phat-trien/trang-thai.md). [Bản nháp thiết kế cũ](du-thao/README.md) chỉ để tham khảo lịch sử.
 
 Các migration bổ sung sau ERD v2 gồm [0002](../../backend/migrations/0002_community.sql) cho cộng đồng, [0003](../../backend/migrations/0003_symptom_screening.sql) cho kết quả sàng lọc, [0004](../../backend/migrations/0004_home_crops.sql) cho ba loài cây và [0005](../../backend/migrations/0005_journal_photos.sql) cho nhật ký ảnh. [0006](../../backend/migrations/0006_journal_gallery.sql) chuyển ảnh cũ từ `care_logs.anh_id` sang `care_log_photos`. Khóa ngoại ghép giữ ghi chú và từng ảnh cùng chủ, vị trí từ 0 đến 3 xác định thứ tự.
 
@@ -23,11 +23,11 @@ Các migration bổ sung sau ERD v2 gồm [0002](../../backend/migrations/0002_c
 | [0017 · Kênh nhắc](../../backend/migrations/0017_delivery.sql) | Thêm tùy chọn email, thiết bị Push và hàng đợi chuyển phát có retry. |
 | [0018 · Supabase Auth](../../backend/migrations/0018_supabase_auth.sql) | Thêm `accounts.supabase_user_id` duy nhất và cho phép password hash cũ là `NULL` cho JIT user mới. Không xóa bảng/dữ liệu cũ. |
 | [0019 · Cache thời tiết](../../backend/migrations/0019_weather_cache.sql) | Lưu cache theo khu vực và backoff theo nhà cung cấp trong PostgreSQL để dùng qua lần khởi động lại; chỉ lưu dữ liệu tạm thời. |
-| [0020 · Vị trí cây và kết quả AI](../../backend/migrations/0020_plant_location_and_ai_analysis.sql) | Bản nháp chưa chạy: thêm `user_plants.vi_tri` và `diagnoses.ket_qua_ai`. |
+| [0020 · Vị trí cây và kết quả AI](../../backend/migrations/0020_plant_location_and_ai_analysis.sql) | Đã áp dụng trên Render; thêm `user_plants.vi_tri` và `diagnoses.ket_qua_ai`. Readiness kiểm tra cả hai cột. |
 
-Schema Supabase ngoài PostgreSQL của PlantCare cần chạy riêng [SQL thêm `plants.external_id`](supabase-plants-external-id.sql) trước khi deploy chatbot/frontend phiên bản mới. File backfill `external_id` từ `id`, sau đó tạo unique index `(user_id, external_id)` để đồng bộ cây theo chủ tài khoản. Kiểm tra schema/RLS trước khi tự áp dụng; không chạy trên production trong phiên này.
+Schema Supabase ngoài PostgreSQL của PlantCare dùng [SQL thêm `plants.external_id`](supabase-plants-external-id.sql). File backfill `external_id` từ `id`, sau đó tạo unique index `(user_id, external_id)` để đồng bộ cây theo chủ tài khoản. Ngày 07/12/2026, truy vấn metadata chỉ đọc xác nhận cột `text NOT NULL`, unique index `plants_user_external_key` và RLS đã có trên production; không chạy lại SQL.
 
-Xóa lịch sử chat qua Supabase SDK cần DELETE policy cho chủ sở hữu trên `conversations` và `messages`; [SQL policy](supabase-chat-history-delete.sql) chỉ thêm quyền xóa theo `auth.uid()` và chỉ được áp dụng sau khi xác nhận tên cột/schema hiện tại. Không chạy SQL này trong phiên.
+Xóa lịch sử chat qua Supabase SDK cần DELETE policy cho chủ sở hữu trên `conversations` và `messages`. Metadata production ngày 07/12/2026 xác nhận `plants`, `conversations`, `messages`, `feedback` đều bật RLS và có policy `own_rows FOR ALL`, với `USING` và `WITH CHECK` bằng `user_id = auth.uid()`. `user_id` của các bảng chat mặc định `auth.uid()`; khóa ngoại messages → conversations và feedback → messages có `ON DELETE CASCADE`. [SQL DELETE bổ sung](supabase-chat-history-delete.sql) không cần chạy trên cấu hình này. Chưa kiểm thử hành vi bằng hai tài khoản staging.
 
 ## Sơ đồ nền tảng ERD v2 rút gọn
 

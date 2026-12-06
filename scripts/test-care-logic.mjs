@@ -47,8 +47,18 @@ describe('Các lần lặp theo giờ Việt Nam', () => {
 describe('Nhà cung cấp giả lập', () => {
   it('tái sử dụng thời tiết và giữ nguồn hướng dẫn khi dùng quy tắc', async (t) => {
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ current: { temperature_2m: 30, precipitation: 4 } }));
-    const weather = await currentWeather('hanoi');
-    assert.deepEqual(await currentWeather('hanoi'), weather);
+    const entries = new Map();
+    const cooldowns = new Map();
+    const cache = {
+      async get(region, provider) { return entries.get(`${region}:${provider}`); },
+      async save(region, entry) { entries.set(`${region}:${entry.provider}`, entry); },
+      async isCoolingDown(provider) { return (cooldowns.get(provider)?.getTime() ?? 0) > Date.now(); },
+      async setCooldown(provider, blockedUntil) { cooldowns.set(provider, blockedUntil); },
+      async clearCooldown(provider) { cooldowns.delete(provider); },
+    };
+    const weather = await currentWeather(cache, 'hanoi', 'fixture-weather');
+    assert.deepEqual(await currentWeather(cache, 'hanoi', 'fixture-weather-cached'), weather);
+    assert.deepEqual(weather, { temperature: 30, rain: 4, provider: 'open-meteo' });
     assert.equal(fetch.mock.callCount(), 1);
     const previous = process.env.CHAT_MODEL_URL;
     delete process.env.CHAT_MODEL_URL;
