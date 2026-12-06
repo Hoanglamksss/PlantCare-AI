@@ -10,6 +10,9 @@
 .pc-chat-header h1 { margin: 0; font-size: clamp(1.45rem, 3vw, 1.9rem); line-height: 1.2; }
 .pc-chat-header p { margin: .25rem 0 0; color: var(--muted); font-size: .86rem; overflow-wrap: anywhere; }
 .pc-chat-heading { flex: 1; min-width: 0; }
+.pc-chat-plant-picker { display: grid; gap: .22rem; max-width: 32rem; margin-top: .5rem; color: var(--muted); font-size: .75rem; }
+.pc-chat-plant-picker select { width: 100%; min-width: 0; min-height: 2.45rem; padding: .45rem .65rem; border: 1px solid var(--border); border-radius: .7rem; background: var(--surface); color: var(--ink); font: inherit; }
+.pc-chat-plant-picker small { overflow-wrap: anywhere; }
 .pc-chat-avatar, .pc-chat-welcome-icon {
   display: inline-grid;
   place-items: center;
@@ -203,7 +206,6 @@
 @keyframes pc-chat-bounce { to { transform: translateY(-.35rem); opacity: .55; } }
 .pc-chat-cursor { display: inline-block; width: .08rem; height: 1em; margin-left: .1rem; vertical-align: text-bottom; background: var(--forest); animation: pc-chat-blink .75s steps(2, start) infinite; }
 @keyframes pc-chat-blink { to { visibility: hidden; } }
-.pc-chat-warmup { color: var(--muted); font-size: .82rem; }
 .pc-chat-message-error { margin-top: .45rem !important; color: var(--danger); font-size: .82rem; }
 .pc-chat-bubble .text-button { min-height: 2.5rem; margin-top: .25rem; }
 .pc-chat-sources { gap: .25rem; max-width: min(94%, 44rem); margin: 0 .25rem; font-size: .76rem; }

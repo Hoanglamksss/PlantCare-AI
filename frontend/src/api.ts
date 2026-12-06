@@ -35,7 +35,16 @@ export type Scan = {
   possibleCauses?: { label: string; detail: string }[];
   careSteps?: string[];
   recommendation?: string;
+  aiAnalysis?: AiScanAnalysis;
   retryable?: boolean;
+};
+
+export type AiScanAnalysis = {
+  suspectedDisease: string;
+  confidence: 'cao' | 'trung bình' | 'thấp';
+  symptomsObserved: string[];
+  treatmentSteps: string[];
+  consultAgronomistWhen: string;
 };
 
 export type Plant = {
@@ -43,6 +52,7 @@ export type Plant = {
   speciesCode: string;
   speciesName: string;
   nickname: string;
+  location: string | null;
   plantedOn: string | null;
   note: string | null;
   archivedAt: string | null;
@@ -146,6 +156,52 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   if (response.status === 204) return undefined as T;
   return await response.json() as T;
+}
+
+export async function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  let token: string | null;
+  try {
+    token = await freshAccessToken();
+  } catch (error) {
+    if (error instanceof SupabaseSetupError) throw error;
+    throw new ApiError(401, error instanceof Error ? error.message : 'Phiên đăng nhập đã hết hạn.', 'AUTH_REQUIRED');
+  }
+  const makeRequest = (accessToken: string | null) => fetch(`/api/v1${path}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    credentials: 'omit',
+    cache: 'no-store',
+    signal,
+  });
+  let response = await makeRequest(token);
+  if (response.status === 401 && token) {
+    try {
+      response = await makeRequest(await refreshAccessToken());
+    } catch (error) {
+      if (error instanceof SupabaseSessionError) throw new ApiError(401, error.message, 'AUTH_REQUIRED');
+      throw error;
+    }
+    if (response.status === 401) {
+      try {
+        await clearLocalSession();
+      } catch (error) {
+        throw new ApiError(401, error instanceof Error ? error.message : 'Vui lòng đăng nhập lại.', 'AUTH_REQUIRED');
+      }
+    }
+  }
+  if (!response.ok) {
+    const error = await response.json().catch(() => null) as { message?: unknown; code?: unknown; requestId?: unknown } | null;
+    const message = response.status < 500 && typeof error?.message === 'string'
+      ? error.message
+      : 'Dịch vụ đang bận. Vui lòng thử lại sau.';
+    throw new ApiError(
+      response.status,
+      message,
+      typeof error?.code === 'string' ? error.code : undefined,
+      undefined,
+      typeof error?.requestId === 'string' ? error.requestId : undefined,
+    );
+  }
+  return response.blob();
 }
 
 export function displayError(error: unknown, onExpired?: () => void) {

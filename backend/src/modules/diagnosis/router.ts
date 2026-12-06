@@ -20,6 +20,13 @@ const listSchema = z.strictObject({
   limit: z.string().regex(/^\d{1,3}$/).transform(Number).pipe(z.int().min(1).max(30)).optional(),
 });
 const idempotencySchema = z.string().min(8).max(128).regex(/^[a-zA-Z0-9._-]+$/);
+const aiAnalysisSchema = z.strictObject({
+  suspectedDisease: z.string().trim().min(1).max(200),
+  confidence: z.enum(['cao', 'trung bình', 'thấp']),
+  symptomsObserved: z.array(z.string().trim().min(1).max(500)).max(8),
+  treatmentSteps: z.array(z.string().trim().min(1).max(500)).max(8),
+  consultAgronomistWhen: z.string().trim().min(1).max(800),
+});
 const readPhoto = photoUpload(128);
 
 type Input = z.infer<typeof inputSchema>;
@@ -35,6 +42,7 @@ interface DiagnosisRow {
   failureCode: string | null;
   readyPhoto: boolean;
   screening: Pick<Analysis, 'findings'> | null;
+  aiAnalysis: z.infer<typeof aiAnalysisSchema> | null;
 }
 
 const notFound = () => new HttpError(404, 'DIAGNOSIS_NOT_FOUND', 'Không tìm thấy lần sàng lọc này.');
@@ -44,7 +52,7 @@ const diagnosisColumns = `
   d.id, d.trang_thai AS status, s.ma AS "speciesCode", d.cay_nguoi_dung_id AS "plantId",
   d.tao_luc AS "createdAt", d.ket_qua AS outcome, d.phien_ban_mo_hinh AS "modelVersion",
   d.ma_loi AS "failureCode", i.trang_thai_luu_tru = 'ready' AS "readyPhoto",
-  d.ket_qua_sang_loc AS screening
+  d.ket_qua_sang_loc AS screening, d.ket_qua_ai AS "aiAnalysis"
 `;
 const diagnosisJoins = `
   FROM diagnoses d JOIN plant_species s ON s.id = d.loai_cay_chon_id
@@ -58,9 +66,10 @@ function parse<T>(schema: z.ZodType<T>, data: unknown): T {
 }
 
 function responseData(row: DiagnosisRow) {
-  const { id, status, speciesCode, plantId, createdAt, outcome, modelVersion, failureCode, readyPhoto, screening } = row;
+  const { id, status, speciesCode, plantId, createdAt, outcome, modelVersion, failureCode, readyPhoto, screening, aiAnalysis } = row;
   return {
     id, status, speciesCode, plantId, createdAt,
+    ...(aiAnalysis && { aiAnalysis }),
     ...(outcome && { outcome }),
     ...(modelVersion && { modelVersion }),
     ...(screening && {
@@ -223,6 +232,23 @@ export function createDiagnosisRouter(
       SELECT ${diagnosisColumns} ${diagnosisJoins}
       WHERE d.id = $1 AND d.tai_khoan_id = $2
     `, [id, req.auth!.user.id]);
+    if (!row) throw notFound();
+    res.json(responseData(row));
+  });
+
+  router.post('/diagnoses/:diagnosisId/ai-analysis', requireSession, requireCsrf, async (req, res) => {
+    const diagnosisId = parse(idSchema, req.params.diagnosisId);
+    const aiAnalysis = parse(aiAnalysisSchema, req.body);
+    const { rows: [row] } = await pool.query<DiagnosisRow>(`
+      WITH updated AS (
+        UPDATE diagnoses SET ket_qua_ai = $3::jsonb
+        WHERE id = $1 AND tai_khoan_id = $2
+        RETURNING *
+      )
+      SELECT ${diagnosisColumns} FROM updated d
+      JOIN plant_species s ON s.id = d.loai_cay_chon_id
+      JOIN images i ON i.id = d.anh_id AND i.tai_khoan_id = d.tai_khoan_id
+    `, [diagnosisId, req.auth!.user.id, JSON.stringify(aiAnalysis)]);
     if (!row) throw notFound();
     res.json(responseData(row));
   });

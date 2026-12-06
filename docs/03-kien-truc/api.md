@@ -1,15 +1,16 @@
 # Hợp đồng API PlantCare AI · Supabase Auth
 
-React/Vite gọi Node.js backend theo các đường dẫn `/api/v1`; JSON dùng camelCase, thời gian trả về theo ISO 8601 UTC. [OpenAPI](../../backend/src/openapi.ts) và router trong mã nguồn là hợp đồng thực thi. Migration `0019_weather_cache.sql` chỉ thêm cache thời tiết và backoff nhà cung cấp; không đổi dữ liệu nghiệp vụ.
+React/Vite gọi Node.js backend theo các đường dẫn `/api/v1`; JSON dùng camelCase, thời gian trả về theo ISO 8601 UTC. [OpenAPI](../../backend/src/openapi.ts) và router trong mã nguồn là hợp đồng thực thi. Migration `0020_plant_location_and_ai_analysis.sql` đang ở dạng bản nháp chưa chạy; khi được áp dụng sẽ thêm vị trí cây và JSON kết quả AI.
 
 ## API của dịch vụ plant-bot
 
-Hai route sau dùng Bearer token Supabase tại `VITE_CHAT_API_BASE_URL`. Supabase lọc dữ liệu theo quyền của tài khoản gửi yêu cầu.
+Các route sau dùng Bearer token Supabase tại `VITE_CHAT_API_BASE_URL`. Supabase lọc dữ liệu theo quyền của tài khoản gửi yêu cầu.
 
 | Route | Hợp đồng |
 | --- | --- |
-| `POST /api/chat` | `plantId` là UUID tùy chọn cho lượt hỏi hiện tại. Khi tạo hội thoại, server lưu UUID vào `conversations.plant_id` hoặc lưu `null` nếu bỏ trống. Phản hồi thành công dùng SSE. UUID sai định dạng trả `400`. Cây không tồn tại hoặc tài khoản không đọc được trả `404` trước khi tạo hội thoại. |
-| `POST /api/schedule` | Khi tạo lịch thành công, `reminders` chứa các bản ghi vừa lưu ở Supabase, bao gồm ID do cơ sở dữ liệu cấp. |
+| `POST /api/chat` | `plantId` là UUID tùy chọn cho lượt hỏi hiện tại; backend nạp hồ sơ cây được chọn và đưa vào chỉ dẫn hệ thống. Khi tạo hội thoại, server lưu khóa cây Supabase hoặc `null`. Phản hồi dùng SSE và mở luồng trước khi nạp ngữ cảnh. UUID sai trả `400`; cây không có quyền truy cập trả lỗi SSE rõ ràng. |
+| `POST /api/scan` | Nhận ảnh JPEG đã nén, `speciesCode` và `plantId` tùy chọn; trả JSON gồm bệnh nghi ngờ, mức chắc chắn (`cao`, `trung bình`, `thấp`), triệu chứng quan sát, cách xử lý và thời điểm cần hỏi cán bộ khuyến nông. Nếu model lỗi hoặc JSON không hợp lệ, trả lỗi; không dùng kết quả mẫu. |
+| `POST /api/schedule` | Nhận `plantId` PlantCare, tìm cây qua `user_id` + `external_id`; khi tạo lịch thành công, `reminders` chứa các bản ghi vừa lưu ở Supabase, gồm ID do cơ sở dữ liệu cấp. |
 
 ## Phiên và quyền
 
@@ -29,14 +30,15 @@ Hai route sau dùng Bearer token Supabase tại `VITE_CHAT_API_BASE_URL`. Supaba
 | `GET /profile` · `PATCH /profile` | Chính chủ | `200` trả hồ sơ, cập nhật `displayName` và `phone`. Giá trị `null` xóa trường tùy chọn |
 | `GET /profile/avatar` · `PUT /profile/avatar` · `DELETE /profile/avatar` | Chính chủ | Đọc JPEG qua đường dẫn phiên bản của hồ sơ, tải/thay ảnh qua trường multipart `image`, xóa ảnh trả `204` |
 | `GET /catalog/species` | Có phiên | `200` danh sách loài đang bật để theo dõi. Khi bổ sung chẩn đoán, luồng nhận ảnh kiểm tra riêng danh sách loài có trong cấu hình mô hình |
-| `GET /plants` · `POST /plants` | Có phiên | `200` danh sách của mình, `201` tạo cây từ `speciesCode`, `nickname`, `plantedOn` và `note` |
-| `GET /plants/{plantId}` · `PATCH /plants/{plantId}` | Chủ sở hữu | `200` xem, đổi tên, cập nhật ghi chú/ngày trồng hoặc đặt `archived` để ngừng theo dõi. Loài cố định từ lúc tạo |
+| `GET /plants` · `POST /plants` | Có phiên | `200` danh sách của mình, `201` tạo cây từ `speciesCode`, `nickname`, `plantedOn`, `note` và vị trí trồng tùy chọn (`location`, tối đa 120 ký tự) |
+| `GET /plants/{plantId}` · `PATCH /plants/{plantId}` | Chủ sở hữu | `200` xem, đổi tên, cập nhật ghi chú/vị trí/ngày trồng hoặc đặt `archived` để ngừng theo dõi. Loài cố định từ lúc tạo |
 | `GET /plants/{plantId}/care-logs` · `POST /plants/{plantId}/care-logs` | Chủ sở hữu | `200` danh sách, `201` thêm mốc gồm `activity`, `note`, `happenedAt` |
 | `POST /plants/{plantId}/notes` | Chủ sở hữu | `201` thêm ghi chú có `happenedAt` và nội dung chữ hoặc ảnh. Gửi JSON cho chữ hoặc multipart lặp trường `images` tối đa bốn lần, tổng tối đa 8 MiB. Trường `image` cho một ảnh vẫn dùng được |
 | `PATCH /plants/{plantId}/notes/{logId}` | Chủ sở hữu | `200` sửa `happenedAt` cho ghi chú, giữ ảnh đã gắn |
 | `GET /plants/{plantId}/care-logs/{logId}/photos/{photoId}` · `GET /plants/{plantId}/care-logs/{logId}/photo` | Chủ sở hữu | `200` đọc JPEG theo ID hoặc ảnh đầu tiên, `404` nếu sai chủ hoặc ảnh vắng mặt |
 | `GET /diagnoses` · `POST /diagnoses` | Có phiên | `200` lịch sử, lọc theo `plantId` nếu có; `202` nhận ảnh và xếp công việc nền |
-| `GET /diagnoses/{diagnosisId}` · `GET /diagnoses/{diagnosisId}/photo` | Chủ sở hữu | `200` trạng thái/kết quả hoặc ảnh riêng tư với `Cache-Control: private, no-store` |
+| `GET /diagnoses/{diagnosisId}` · `GET /diagnoses/{diagnosisId}/photo` | Chủ sở hữu | `200` trạng thái/kết quả (có thể gồm `aiAnalysis`) hoặc ảnh riêng tư với `Cache-Control: private, no-store` |
+| `POST /diagnoses/{diagnosisId}/ai-analysis` | Chủ sở hữu | `200` lưu JSON phân tích AI đã kiểm tra cấu trúc vào lần quét; không thay thế bằng kết quả mẫu khi dịch vụ AI lỗi |
 | `POST /diagnoses/{diagnosisId}/retry` | Chủ sở hữu | `202` xếp lại chẩn đoán `failed` đủ điều kiện, trả cùng ID và `Location` |
 | `DELETE /diagnoses/{diagnosisId}` | Chủ sở hữu | `204` sau khi bỏ quyền đọc ảnh/kết quả và ghi nhận công việc xóa ảnh bền vững |
 | `GET /plants/{plantId}/share` · `PUT /plants/{plantId}/share` | Chủ sở hữu | `200` đọc hoặc đổi trạng thái chia sẻ cho cây đang theo dõi hoặc đã lưu trữ. Bài dùng `title` và `caption` do chủ cây chọn. Bật `includeHistory` để chia sẻ cả lịch sử và ảnh |

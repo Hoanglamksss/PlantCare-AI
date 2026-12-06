@@ -4,6 +4,7 @@ import { ApiError, displayError, isCropCode, request } from './api';
 import type { AccountProfile, CropCode, Plant, Session } from './api';
 import { getSupabaseClient, SupabaseSetupError } from './supabase';
 import { Chat } from './Chat';
+import { wakeChatService } from './chat-api';
 import { Community } from './Community';
 import { Diagnosis } from './Diagnosis';
 import { Garden } from './Garden';
@@ -74,6 +75,10 @@ export function App() {
   const session = auth.status === 'authenticated' ? auth.session : undefined;
   const latestSession = useRef(session);
   latestSession.current = session;
+
+  useEffect(() => {
+    wakeChatService();
+  }, []);
 
   const navigate = useCallback((destination: Page, query?: URLSearchParams) => {
     const hash = `#${destination}${query ? `?${query.toString()}` : ''}`;
@@ -234,7 +239,7 @@ export function App() {
         seed={openedPlant?.owner===session.user.id && openedPlant.plant.id===route.plantId ? openedPlant.plant:undefined} initialPlantId={route.plantId} initialAdding={route.adding} onBackToList={() => navigate('garden')} onScanPlant={scanPlant} />;
       if (visiblePage === 'schedule') return <Schedule key={session.user.id+String(route.adding)+String(route.suggestion)} initialPlant={route.plantId} suggestion={route.suggestion} adding={route.adding} session={session} onExpired={expireSession} />;
       if (visiblePage === 'scan') return <Diagnosis key={`${session.user.id}:${route.plantId ?? ''}:${route.crop ?? ''}`} session={session} onExpired={expireSession} initialPlantId={route.plantId} initialCrop={route.crop} />;
-      if (visiblePage === 'chat') return <Chat key={`${session.user.id}:${route.crop ?? ''}`} session={session} onExpired={expireSession} initialCrop={route.crop} />;
+      if (visiblePage === 'chat') return <Chat key={`${session.user.id}:${route.crop ?? ''}:${route.plantId ?? ''}`} session={session} onExpired={expireSession} initialCrop={route.crop} initialPlantId={route.plantId} />;
       if (visiblePage === 'community') return <Community key={session.user.id} {...controls} onNavigate={navigate} />;
       return <ProfileSettings key={session.user.id} session={session} profile={profile} loadError={currentProfile?.error} logoutError={logoutError}
         loggingOut={loggingOut} onLogout={() => void logout()} onExpired={expireSession} onRetry={() => {

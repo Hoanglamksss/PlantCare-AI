@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { clearLocalSession, freshAccessToken, refreshAccessToken, SupabaseSessionError } from './supabase';
+import type { AiScanAnalysis } from './api';
 
 export type ChatSource = { n: number; title: string; url: string | null };
 export type ChatImage = { mimeType: 'image/jpeg'; data: string };
@@ -9,6 +10,7 @@ export type ChatRequest = {
   image?: ChatImage;
   lat?: number;
   lon?: number;
+  plantId?: string;
 };
 export type CareReminder = {
   plant_id: string;
@@ -23,6 +25,12 @@ export class ChatApiError extends Error {
     super(message);
   }
 }
+
+export type PlantScanRequest = {
+  image: ChatImage;
+  speciesCode: string;
+  plantId?: string;
+};
 
 type StreamHandlers = {
   onConversationId: (id: string, sources: ChatSource[]) => void;
@@ -121,7 +129,7 @@ async function responseError(response: Response): Promise<ChatApiError> {
   if (response.status === 401) return new ChatApiError('Phiên Supabase đã hết hạn. Hãy đăng nhập lại để tiếp tục.', 'auth', 401);
   if (response.status === 400) return new ChatApiError(detail || 'Nội dung gửi chưa hợp lệ. Hãy kiểm tra rồi thử lại.', 'validation', 400);
   if (response.status === 429) return new ChatApiError('Bạn gửi quá nhanh, chờ một lát rồi thử lại.', 'rate_limit', 429);
-  if (response.status === 503) return new ChatApiError('Hệ thống đang bận. Hãy thử lại sau ít phút.', 'unavailable', 503);
+  if (response.status === 503) return new ChatApiError(detail || 'Hệ thống đang bận. Hãy thử lại sau ít phút.', 'unavailable', 503);
   return new ChatApiError(detail || `Backend chatbot trả về lỗi HTTP ${response.status}.`, 'unknown', response.status);
 }
 
@@ -182,6 +190,7 @@ export async function streamChat(
     if (error instanceof ChatApiError) throw error;
     throw new ChatApiError('Không kết nối được tới máy chủ. Hãy kiểm tra mạng rồi thử lại.', 'network');
   }
+
   if (!response.ok) throw await responseError(response);
   if (!response.body) throw new ChatApiError('Máy chủ không mở được luồng trả lời.', 'unavailable');
 
@@ -212,6 +221,49 @@ export async function streamChat(
     reader.releaseLock();
   }
   if (!completed) throw new ChatApiError('Luồng trả lời kết thúc bất ngờ. Hãy thử gửi lại.', 'unavailable');
+}
+
+function isAiScanAnalysis(value: unknown): value is AiScanAnalysis {
+  if (!value || typeof value !== 'object') return false;
+  const analysis = value as Record<string, unknown>;
+  return typeof analysis.suspectedDisease === 'string'
+    && ['cao', 'trung bình', 'thấp'].includes(String(analysis.confidence))
+    && Array.isArray(analysis.symptomsObserved)
+    && analysis.symptomsObserved.every((item) => typeof item === 'string')
+    && Array.isArray(analysis.treatmentSteps)
+    && analysis.treatmentSteps.every((item) => typeof item === 'string')
+    && typeof analysis.consultAgronomistWhen === 'string';
+}
+
+export async function analyzePlantImage(client: SupabaseClient, request: PlantScanRequest, signal?: AbortSignal) {
+  let response: Response;
+  try {
+    response = await fetchAuthorized(client, '/api/scan', request, 'application/json', signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (error instanceof ChatApiError) throw error;
+    throw new ChatApiError('Không kết nối được tới máy chủ phân tích ảnh. Hãy thử lại.', 'network');
+  }
+  if (!response.ok) throw await responseError(response);
+  const data: unknown = await response.json().catch(() => null);
+  if (!isAiScanAnalysis(data)) {
+    throw new ChatApiError('Máy chủ phân tích ảnh trả về kết quả không hợp lệ.', 'unknown', response.status);
+  }
+  return data;
+}
+
+export function wakeChatService() {
+  let url: string;
+  try {
+    url = `${apiBaseUrl()}/`;
+  } catch (error) {
+    console.warn('[chatbot] background wake-up unavailable:', error instanceof Error ? error.message : 'invalid configuration');
+    return;
+  }
+  void fetch(url, { method: 'GET', mode: 'no-cors', credentials: 'omit', cache: 'no-store' })
+    .catch((error: unknown) => {
+      console.warn('[chatbot] background wake-up failed:', error instanceof Error ? error.message : 'network error');
+    });
 }
 
 async function postJson<T>(

@@ -2,9 +2,13 @@ import {SproutLoader,Skeleton} from './Feedback';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowLeft, Camera, ChevronRight, CircleCheck, ImagePlus, Leaf, ScanLine, Trash2, TriangleAlert } from 'lucide-react';
-import { ApiError, cropLabels, displayError, isCropCode, request, type CropCode, type Page, type Plant, type Scan, type Session } from './api';
+import { ApiError, cropLabels, displayError, isCropCode, request, requestBlob, type CropCode, type Page, type Plant, type Scan, type Session } from './api';
 import { CameraCapture } from './CameraCapture';
 import { acceptedPhotoTypes, readPhoto, usePhotoPreview, validatePhoto } from './photo';
+import { analyzePlantImage, ChatApiError } from './chat-api';
+import { prepareChatPhoto } from './chat-photo';
+import { syncPlant } from './chat-data';
+import { getSupabaseClient } from './supabase';
 import { Dialog, ErrorNotice } from './ui';
 import './diagnosis.css';
 
@@ -31,6 +35,9 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
   const [error, setError] = useState('');
   const [historyError, setHistoryError] = useState('');
   const [pollError, setPollError] = useState('');
+  const [aiError, setAiError] = useState('');
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [photoError, setPhotoError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const requestKey = useRef('');
@@ -97,6 +104,34 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
     return () => { controller.abort(); clearTimeout(timer); };
   }, [selectedId, isPending, onExpired]);
 
+  useEffect(() => {
+    if (!selectedId) {
+      setPhotoUrl('');
+      setPhotoError('');
+      return;
+    }
+    const controller = new AbortController();
+    let objectUrl = '';
+    setPhotoUrl('');
+    setPhotoError('');
+    void requestBlob(`/diagnoses/${encodeURIComponent(selectedId)}/photo`, controller.signal)
+      .then((blob) => {
+        if (!controller.signal.aborted) {
+          objectUrl = URL.createObjectURL(blob);
+          setPhotoUrl(objectUrl);
+        }
+      })
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted) {
+          setPhotoError(displayError(failure, onExpired));
+        }
+      });
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedId, onExpired]);
+
   function chooseFile(photo?: File) {
     if (!photo) return;
     requestKey.current = '';
@@ -116,6 +151,7 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
     setAction('submit');
     setError('');
     setPollError('');
+    setAiError('');
     const body = new FormData();
     body.append('image', file);
     body.append('speciesCode', species);
@@ -125,11 +161,32 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
       const created = await request<Pick<Scan, 'id' | 'status'>>('/diagnoses', {
         method: 'POST', body, idempotencyKey: requestKey.current,
       });
-      const scan = await request<Scan>(`/diagnoses/${created.id}`);
+      let scan = await request<Scan>(`/diagnoses/${created.id}`);
       setSelected(scan);
       setHistory((current) => ({ ...current, items: [scan, ...current.items.filter(({ id }) => id !== scan.id)] }));
       setFile(null);
       requestKey.current = '';
+      try {
+        const client = getSupabaseClient();
+        const selectedPlant = plants.find((plant) => plant.id === plantId);
+        if (plantId && !selectedPlant) throw new Error('Không tìm thấy hồ sơ cây đã chọn. Hãy chọn lại cây rồi thử lại.');
+        if (selectedPlant) await syncPlant(client, session.user.id, selectedPlant);
+        const image = await prepareChatPhoto(file, 8 * 1024 * 1024);
+        const aiAnalysis = await analyzePlantImage(client, {
+          image,
+          speciesCode: species,
+          ...(plantId ? { plantId } : {}),
+        });
+        scan = await request<Scan>(`/diagnoses/${created.id}/ai-analysis`, {
+          method: 'POST',
+          body: aiAnalysis,
+        });
+        setSelected(scan);
+        setHistory((current) => ({ ...current, items: current.items.map((item) => item.id === scan.id ? scan : item) }));
+      } catch (failure) {
+        if (failure instanceof ChatApiError && failure.kind === 'auth') onExpired();
+        setAiError(failure instanceof Error ? failure.message : 'Không thể phân tích ảnh bằng AI. Hãy thử lại.');
+      }
     } catch (failure) { setError(displayError(failure, onExpired)); }
     finally { setAction(null); }
   }
@@ -159,9 +216,12 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
   async function openScan(scan: Scan) {
     setSelected(scan);
     setPollError('');
+    setAiError('');
     try {
       const refreshed = await request<Scan>(`/diagnoses/${scan.id}`);
-      setSelected((current) => current?.id === refreshed.id ? refreshed : current);
+      setSelected((current) => current?.id === refreshed.id
+        ? { ...refreshed, aiAnalysis: refreshed.aiAnalysis ?? current.aiAnalysis }
+        : current);
       setHistory((current) => ({ ...current, items: current.items.map((item) => item.id === refreshed.id ? refreshed : item) }));
     } catch (failure) { setPollError(displayError(failure, onExpired)); }
   }
@@ -236,36 +296,44 @@ export function Diagnosis({ session, onExpired, initialPlantId, initialCrop = 't
             <span aria-hidden="true" />
           </header>
           <ErrorNotice message={pollError} />
+          <ErrorNotice message={aiError} />
           <div className="scan-result-summary">
-            <img className="scan-result-photo" src={`/api/v1/diagnoses/${encodeURIComponent(selected.id)}/photo`} alt="Ảnh lá của lần kiểm tra này" />
+            {photoUrl
+              ? <img className="scan-result-photo" src={photoUrl} alt="Ảnh lá của lần kiểm tra này" />
+              : <span className="scan-result-photo-placeholder" role="status">{photoError || 'Đang tải ảnh đã kiểm tra…'}</span>}
             <div>
               <span className="scan-crop-label">{cropName(selected.speciesCode)}</span>
-              <h2>{selected.status === 'completed' ? selected.findings?.[0]?.label ?? (selected.outcome === 'healthy' ? 'Chưa thấy dấu hiệu rõ' : 'Cần ảnh rõ hơn') : statusText[selected.status]}</h2>
-              <span className={`scan-result-badge ${selected.outcome === 'healthy' ? 'is-clear' : ''}`} role="status">{selected.status === 'completed' ? selected.outcome === 'healthy' ? 'Tiếp tục theo dõi' : 'Cần kiểm tra thêm' : statusText[selected.status]}</span>
+              <h2>{selected.aiAnalysis?.suspectedDisease ?? (isPending ? statusText[selected.status] : 'Chưa có phân tích AI')}</h2>
+              <span className={`scan-result-badge ${selected.aiAnalysis?.confidence === 'cao' ? 'is-clear' : ''}`} role="status">
+                {selected.aiAnalysis ? `Mức chắc chắn: ${selected.aiAnalysis.confidence}` : statusText[selected.status]}
+              </span>
             </div>
           </div>
-            {isPending && <SproutLoader>Đang kiểm tra ảnh lá…</SproutLoader>}
-            {selected.status === 'completed' && <>
-              <p className="scan-result-description">{selected.recommendation || 'Đối chiếu dấu hiệu trên lá với các bước kiểm tra bên dưới.'}</p>
-              <div className={`scan-result-callout ${selected.outcome === 'healthy' ? 'is-clear' : ''}`}>
-                {selected.outcome === 'healthy' ? <CircleCheck size={21} aria-hidden="true" /> : <TriangleAlert size={21} aria-hidden="true" />}
-                <div><strong>{selected.outcome === 'healthy' ? 'Theo dõi lá mới' : 'Lá có dấu hiệu cần quan sát'}</strong><p>Ảnh giúp sàng lọc màu sắc. Xác định bệnh cụ thể cần thêm dấu hiệu trên cây.</p></div>
+            {isPending && !selected.aiAnalysis && <SproutLoader>Đang kiểm tra ảnh lá…</SproutLoader>}
+            {selected.aiAnalysis && <>
+              <p className="scan-result-description">{selected.aiAnalysis.suspectedDisease}</p>
+              <div className={`scan-result-callout ${selected.aiAnalysis.confidence === 'cao' ? 'is-clear' : ''}`}>
+                {selected.aiAnalysis.confidence === 'cao' ? <CircleCheck size={21} aria-hidden="true" /> : <TriangleAlert size={21} aria-hidden="true" />}
+                <div><strong>Triệu chứng quan sát</strong>
+                  {selected.aiAnalysis.symptomsObserved.length
+                    ? <ul>{selected.aiAnalysis.symptomsObserved.map((symptom) => <li key={symptom}>{symptom}</li>)}</ul>
+                    : <p>Ảnh chưa cho thấy triệu chứng rõ.</p>}
+                </div>
               </div>
-              {selected.findings?.map((finding) => <div key={finding.code} className="scan-finding"><strong>{finding.label}</strong><p>{finding.detail}</p></div>)}
-              {!!selected.possibleCauses?.length && <section className="scan-advice"><h3>Nguyên nhân có thể</h3><ul>{selected.possibleCauses.map((cause) => <li key={cause.label}><strong>{cause.label}</strong><p>{cause.detail}</p></li>)}</ul></section>}
-              {!!selected.careSteps?.length && <section className="scan-advice scan-care"><h3>Giúp cây hồi phục</h3><p className="scan-section-caption">Bắt đầu bằng các bước kiểm tra tại nhà</p><ol>{selected.careSteps.map((step) => <li key={step}>{step}</li>)}</ol></section>}
-              <a className="scan-reference" href="https://extension.umn.edu/garden-and-home/yard-and-garden/yard-and-garden-problems/managing-plant-diseases-in-the-home-garden" target="_blank" rel="noreferrer">Tham khảo chăm cây · UMN Extension <ChevronRight size={14} aria-hidden="true" /></a>
+              {!!selected.aiAnalysis.treatmentSteps.length && <section className="scan-advice scan-care"><h3>Cách xử lý</h3><ol>{selected.aiAnalysis.treatmentSteps.map((step) => <li key={step}>{step}</li>)}</ol></section>}
+              <section className="scan-advice"><h3>Khi nào cần hỏi cán bộ khuyến nông</h3><p>{selected.aiAnalysis.consultAgronomistWhen}</p></section>
             </>}
-            {selected.status === 'failed' && <p className="muted">Lần kiểm tra này chưa hoàn tất. {selected.retryable ? 'Bạn có thể thử lại với cùng ảnh.' : 'Hãy gửi một ảnh mới.'}</p>}
+            {!selected.aiAnalysis && !isPending && !aiError && <p className="muted">Lượt quét này chưa có kết quả AI. Hãy gửi ảnh mới để phân tích; không thay bằng kết quả mẫu.</p>}
+            {selected.status === 'failed' && <p className="muted">Lần lưu ảnh bị gián đoạn. {selected.retryable ? 'Bạn có thể thử lại với cùng ảnh.' : 'Hãy gửi một ảnh mới.'}</p>}
             <div className="scan-result-actions">
               <button className="button button-primary" type="button" disabled={!!action} onClick={() => { setSelected(null); setPollError(''); }}><Camera size={18} aria-hidden="true" /> Kiểm tra ảnh khác</button>
-              <a className="button button-secondary" href={`#chat?crop=${encodeURIComponent(selected.speciesCode)}`}><Leaf size={18} aria-hidden="true" /> Hỏi thêm trợ lý</a>
+              <a className="button button-secondary" href={`#chat?crop=${encodeURIComponent(selected.speciesCode)}${selected.plantId ? `&plant=${encodeURIComponent(selected.plantId)}` : ''}`}><Leaf size={18} aria-hidden="true" /> Hỏi tiếp trong Chat AI</a>
             </div>
             <div className="scan-result-utilities">
               {selected.retryable && <button className="button button-secondary" disabled={!!action} onClick={() => void updateScan('retry')}>Thử lại</button>}
               <button className="button button-plain" disabled={!!action} onClick={() => setDeleting(true)}><Trash2 size={16} aria-hidden="true" /> Xóa ảnh</button>
             </div>
-          <small className="scan-limit">Kết quả được lưu trong lịch sử. <a href={`/api/v1/diagnoses/${encodeURIComponent(selected.id)}/photo`} target="_blank" rel="noreferrer">Xem ảnh đã kiểm tra</a></small>
+          <small className="scan-limit">Kết quả được lưu trong lịch sử. {photoUrl && <a href={photoUrl} target="_blank" rel="noreferrer">Xem ảnh đã kiểm tra</a>}</small>
         </section>}
       <section className="scan-history" aria-labelledby="history-title">
         <div className="scan-history-heading"><h2 id="history-title">Lịch sử kiểm tra</h2><button className="text-button" disabled={historyBusy || loading || !!action} onClick={() => void loadHistory()}>Làm mới</button></div>

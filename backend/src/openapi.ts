@@ -31,6 +31,7 @@ const date = { type: 'string', format: 'date', nullable: true };
 const timestamp = { type: 'string', format: 'date-time' };
 const nickname = { type: 'string', minLength: 1, maxLength: 80 };
 const note = { type: 'string', nullable: true, maxLength: 1000 };
+const location = { type: 'string', nullable: true, maxLength: 120 };
 const speciesCode = { type: 'string', pattern: '^[a-z][a-z0-9-]{0,63}$', example: 'tomato' };
 const activity = { type: 'string', enum: careActivities };
 const email = { type: 'string', format: 'email', example: 'demo@example.test' };
@@ -161,11 +162,11 @@ export const openapi = {
       Session: object({ user: schema('User') }, ['user']),
       Species: object({ code: speciesCode, name: { type: 'string' } }, ['code', 'name']),
       SpeciesList: object({ items: { type: 'array', items: schema('Species') } }, ['items']),
-      Plant: object({ id: uuid, speciesCode, speciesName: { type: 'string' }, nickname, note, plantedOn: date,
-        archivedAt: { ...timestamp, nullable: true } }, ['id', 'speciesCode', 'speciesName', 'nickname', 'note', 'plantedOn', 'archivedAt']),
+      Plant: object({ id: uuid, speciesCode, speciesName: { type: 'string' }, nickname, note, location, plantedOn: date,
+        archivedAt: { ...timestamp, nullable: true } }, ['id', 'speciesCode', 'speciesName', 'nickname', 'note', 'location', 'plantedOn', 'archivedAt']),
       PlantPage: page('Plant'),
-      CreatePlant: object({ speciesCode, nickname, note, plantedOn: date }, ['speciesCode', 'nickname']),
-      UpdatePlant: { ...object({ nickname, note, plantedOn: date, archived: { type: 'boolean' } }), minProperties: 1 },
+      CreatePlant: object({ speciesCode, nickname, note, location, plantedOn: date }, ['speciesCode', 'nickname']),
+      UpdatePlant: { ...object({ nickname, note, location, plantedOn: date, archived: { type: 'boolean' } }), minProperties: 1 },
       CreateCareLog: object({ activity, note, happenedAt: timestamp }, ['activity', 'happenedAt']),
       CareLog: object({ id: uuid, activity, note, happenedAt: timestamp, photoUrl: { type: 'string', nullable: true },
         photoUrls: { type: 'array', items: { type: 'string' } }, isJournalNote: { type: 'boolean' } },

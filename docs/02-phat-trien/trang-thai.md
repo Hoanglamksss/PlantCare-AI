@@ -1,6 +1,8 @@
 # Trạng thái bàn giao
 
-**06/12/2026 · Đã thêm fallback thời tiết production.** Commit `9ec9ddf` đã push lên `main`. Backend dùng cache PostgreSQL riêng cho từng provider/khu vực; Open-Meteo 429 chuyển sang MET Norway, tôn trọng `Retry-After`, còn MET Norway được cache ít nhất 3 giờ và tái xác thực theo `Last-Modified` khi có. Render `/health/live` và `/health/ready` trả 200; readiness kiểm tra cả hai bảng migration `0019`. Vercel phục vụ bundle có attribution MET Norway/CC BY 4.0. Backend typecheck/build, frontend build và 5 test thời tiết đạt. Chưa xác minh request thời tiết bằng phiên đăng nhập thật; bước kế là đăng nhập, chọn khu vực và xác nhận phản hồi `provider`/log provider. Custom Access Token Hook, cấp Admin và xoay các khóa đã chia sẻ vẫn còn mở. [Lịch sử các phiên](lich-su-phien.md) · [Quyết định](quyet-dinh.md) · [Mục lục](../../README.md)
+**Nhóm 1 · Cá nhân hóa, Quét, tốc độ — đã sửa local, chưa deploy.** Nguyên nhân cá nhân hóa đã xác nhận: frontend trước đây không gửi `plantId`; chỉ đồng bộ cây khi tạo lịch; plant-bot đã đọc `plantId` và profile, nhưng chưa có schema `external_id` ở repo để bảo đảm upsert theo chủ. Không truy vấn dữ liệu production nên chưa xác nhận cây cụ thể trong Supabase. Đã thêm chọn cây, đồng bộ theo `(user_id, external_id)`, location tùy chọn, gửi plantId mỗi lượt, scan AI JSON có lưu, tải thumbnail kèm Bearer, typing dots và timing/cache/RAG tối ưu. Frontend build, backend build và `node --check plant-bot/server.js` đạt; không chạy test có gọi dịch vụ thật. Hai SQL migration mới chỉ được soạn, chưa chạy. Chưa có số baseline/post production; cần chạy migration có kiểm soát, deploy, rồi đối chiếu `chat_timing` trong Render logs. Nhóm 2 và 3 chưa bắt đầu; chờ người dùng nói “tiếp”. [Quyết định](quyet-dinh.md) · [Hợp đồng API](../03-kien-truc/api.md) · [Dữ liệu](../04-du-lieu/README.md)
+
+**Mốc trước · 06/12/2026 · Đã thêm fallback thời tiết production.** Commit `9ec9ddf` đã push lên `main`. Backend dùng cache PostgreSQL riêng cho từng provider/khu vực; Open-Meteo 429 chuyển sang MET Norway, tôn trọng `Retry-After`, còn MET Norway được cache ít nhất 3 giờ và tái xác thực theo `Last-Modified` khi có. Render `/health/live` và `/health/ready` trả 200; readiness kiểm tra cả hai bảng migration `0019`. Vercel phục vụ bundle có attribution MET Norway/CC BY 4.0. Backend typecheck/build, frontend build và 5 test thời tiết đạt. Chưa xác minh request thời tiết bằng phiên đăng nhập thật; bước kế là đăng nhập, chọn khu vực và xác nhận phản hồi `provider`/log provider. Custom Access Token Hook, cấp Admin và xoay các khóa đã chia sẻ vẫn còn mở. [Lịch sử các phiên](lich-su-phien.md) · [Quyết định](quyet-dinh.md) · [Mục lục](../../README.md)
 
 ## Đã có trong mã nguồn
 
@@ -11,7 +13,7 @@
 - Đăng ký, xác minh email, đăng nhập, đăng xuất và khôi phục mật khẩu dùng Supabase Auth dùng chung cho app/chatbot. Backend tạo/liên kết tài khoản PostgreSQL theo JWT đã xác minh; tính năng chính yêu cầu claim `email_verified`. [API và cấu hình Supabase Auth](../03-kien-truc/api.md)
 - Lịch chăm sóc lưu ở PostgreSQL, mở rộng occurrence theo ngày, hỗ trợ hoàn tất/bỏ qua, ghi chú, nhắc trước, gợi ý thời tiết và kênh email/Web Push khi được cấu hình. Worker tạo thông báo trong app theo giờ Việt Nam UTC+7; nhập lịch cũ dùng `clientId` chống trùng. [API](../03-kien-truc/api.md)
 - Giao diện có token sáng/tối, điều hướng 5 mục, sidebar desktop, trạng thái loading/rỗng/lỗi/offline, Supabase Auth, Hồ sơ, Thông báo và cập nhật Home/Quét/Chat/Cộng đồng.
-- Chuỗi migration trong mã là `0001`–`0019`. `0019` thêm cache thời tiết và backoff nhà cung cấp; rollback `0019` chỉ xóa cache. Render readiness trả 200 với kiểm tra hai bảng cache. `0018` không có rollback vì sẽ xóa mapping/tài khoản Supabase mới. [Dữ liệu và ràng buộc](../04-du-lieu/README.md)
+- Migration đã áp dụng gần nhất là `0019`; `0020_plant_location_and_ai_analysis.sql` là bản nháp chưa chạy. SQL `supabase-plants-external-id.sql` cũng cần được người dùng tự xem xét/chạy riêng trước khi deploy chatbot mới. Không chạy migration trong phiên này. `0018` không có rollback vì sẽ xóa mapping/tài khoản Supabase mới. [Dữ liệu và ràng buộc](../04-du-lieu/README.md)
 
 ## Bằng chứng
 
@@ -37,7 +39,7 @@
 
 - 20/11: thêm `backend/start-render.sh` vào image. Trên Render, đặt Docker Command là `/bin/sh /app/start-render.sh` để migration thành công trước khi mở HTTP, tránh phụ thuộc cách Render xử lý dấu nháy. Kiểm tra runtime trên Render cần xem log lần deploy tiếp theo.
 
-- Git local dùng nhánh `main`, remote `origin` trỏ [Hoanglamksss/PlantCare-AI](https://github.com/Hoanglamksss/PlantCare-AI). Bí mật `.secrets/`, `.env*`, bản sao lưu, thư viện và kết quả build được loại khỏi Git.
+- Nhánh local hiện tại của cả `PlantCare-AI` và `plant-bot` là `feature/group1-ai-personalization`, tạo từ `main`; chưa commit hoặc push. Remote root `origin` trỏ [Hoanglamksss/PlantCare-AI](https://github.com/Hoanglamksss/PlantCare-AI). Bí mật `.secrets/`, `.env*`, bản sao lưu, thư viện và kết quả build được loại khỏi Git.
 
 - Root xác nhận frontend/backend TypeScript, build Docker và `smoke-local.mjs` đạt trên Compose local; đã áp dụng migration `0001`–`0011`.
 - `node scripts/smoke-community.mjs` đã đạt với Compose local theo kết quả backend agent ngày 19/11: CRUD/nhiều ảnh, phân trang, cảm xúc, bình luận ảnh/trả lời/thích, sai chủ/CSRF và thu hồi quyền lịch sử/ảnh.

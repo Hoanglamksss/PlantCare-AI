@@ -4,15 +4,15 @@ const acceptedTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const maximumOriginalBytes = 3_700_000;
 const maximumBase64Characters = 5_000_000;
 
-export function chatPhotoError(file: File) {
+export function chatPhotoError(file: File, maxOriginalBytes = maximumOriginalBytes) {
   if (!acceptedTypes.has(file.type)) return 'Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP.';
   if (!file.size) return 'Ảnh không có dữ liệu. Hãy chọn ảnh khác.';
-  if (file.size > maximumOriginalBytes) return 'Ảnh gốc phải nhỏ hơn 3,7 MB.';
+  if (file.size > maxOriginalBytes) return `Ảnh gốc phải nhỏ hơn ${(maxOriginalBytes / 1_000_000).toLocaleString('vi-VN')} MB.`;
   return '';
 }
 
-export async function prepareChatPhoto(file: File): Promise<ChatImage> {
-  const issue = chatPhotoError(file);
+export async function prepareChatPhoto(file: File, maxOriginalBytes = maximumOriginalBytes): Promise<ChatImage> {
+  const issue = chatPhotoError(file, maxOriginalBytes);
   if (issue) throw new Error(issue);
 
   let bitmap: ImageBitmap;

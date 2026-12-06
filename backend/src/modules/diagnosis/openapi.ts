@@ -9,6 +9,17 @@ const diagnosisId = { in: 'path', name: 'diagnosisId', required: true, schema: u
 const acceptedSchema = {
   type: 'object', required: ['id', 'status'], properties: { id: uuid, status: state },
 };
+const aiAnalysisSchema = {
+  type: 'object',
+  required: ['suspectedDisease', 'confidence', 'symptomsObserved', 'treatmentSteps', 'consultAgronomistWhen'],
+  properties: {
+    suspectedDisease: { type: 'string', maxLength: 200 },
+    confidence: { type: 'string', enum: ['cao', 'trung bình', 'thấp'] },
+    symptomsObserved: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 500 } },
+    treatmentSteps: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 500 } },
+    consultAgronomistWhen: { type: 'string', maxLength: 800 },
+  },
+};
 const resultSchema = {
   type: 'object',
   required: ['id', 'status', 'speciesCode', 'plantId', 'createdAt'],
@@ -36,6 +47,7 @@ const resultSchema = {
       },
     },
     careSteps: { type: 'array', description: 'Các bước kiểm tra và xử lý tại nhà.', items: { type: 'string' } },
+    aiAnalysis: { ...aiAnalysisSchema, nullable: true },
     retryable: { type: 'boolean', description: 'Chỉ xuất hiện khi lần phân tích thất bại.' },
   },
 };
@@ -138,6 +150,21 @@ export const diagnosisPaths = {
         '200': { description: 'Ảnh JPEG riêng tư.', content: { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } } },
         ...protectedErrors,
         '503': error('Kho ảnh tạm gián đoạn.'),
+      },
+      '/diagnoses/{diagnosisId}/ai-analysis': {
+        parameters: [diagnosisId],
+        post: {
+          operationId: 'saveDiagnosisAiAnalysis', tags: tag, summary: 'Lưu kết quả phân tích ảnh từ dịch vụ AI', security: session,
+          parameters: [origin],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: aiAnalysisSchema } },
+          },
+          responses: {
+            '200': json('Kết quả AI đã gắn với lần sàng lọc.', resultSchema),
+            ...writeErrors,
+          },
+        },
       },
     },
   },

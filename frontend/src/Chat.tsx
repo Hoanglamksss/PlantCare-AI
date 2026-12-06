@@ -4,14 +4,14 @@ import {
   BookOpen, Check, Clock3, Leaf, MessageCircle, Plus, Send, Sprout, ThumbsDown,
   ThumbsUp, X,
 } from 'lucide-react';
-import { cropLabels, type CropCode, type Plant, type Session as PlantCareSession } from './api';
+import { cropLabels, displayError, request, type CropCode, type Plant, type Session as PlantCareSession } from './api';
 import { usePage } from './collections';
 import {
   ChatApiError, createCareSchedule, sendFeedback, streamChat,
   type ChatSource,
 } from './chat-api';
 import {
-  listConversations, listReminders, loadMessages, setReminderDone, syncPlantForSchedule,
+  listConversations, listReminders, loadMessages, setReminderDone, syncPlant, syncPlantForSchedule,
   type Conversation, type Reminder, type StoredMessage,
 } from './chat-data';
 import { chatPhotoError, prepareChatPhoto } from './chat-photo';
@@ -38,6 +38,7 @@ type RetryPayload = {
   image: File | null;
   includeLocation: boolean;
   userMessageId: string;
+  plantId?: string;
 };
 
 type ActiveRequest = { controller: AbortController; timedOut: boolean };
@@ -100,7 +101,9 @@ function localDate(date: string) {
   return Number.isNaN(parsed.getTime()) ? date : new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(parsed);
 }
 
-export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSession; onExpired: () => void; initialCrop?: CropCode }) {
+export function Chat({ session, onExpired, initialCrop, initialPlantId }: {
+  session: PlantCareSession; onExpired: () => void; initialCrop?: CropCode; initialPlantId?: string;
+}) {
   const clientState = useMemo<ClientState>(() => {
     try {
       return { client: getSupabaseClient(), error: '' };
@@ -113,6 +116,15 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
   }, []);
   const client = clientState.client;
   const garden = usePage<Plant>('/plants?archived=false&limit=100', onExpired);
+  const [routePlant, setRoutePlant] = useState<Plant | null>(null);
+  const [selectedPlantId, setSelectedPlantId] = useState(initialPlantId ?? '');
+  const [plantSyncing, setPlantSyncing] = useState(false);
+  const [plantSyncError, setPlantSyncError] = useState('');
+  const plants = useMemo(() => {
+    const items = garden.page?.items ?? [];
+    return routePlant && !items.some(({ id }) => id === routePlant.id) ? [routePlant, ...items] : items;
+  }, [garden.page?.items, routePlant]);
+  const selectedPlant = plants.find(({ id }) => id === selectedPlantId);
   const historyRef = useRef<HTMLDivElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -133,7 +145,6 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
   const [includeLocation, setIncludeLocation] = useState(false);
   const [locationNotice, setLocationNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [warming, setWarming] = useState(false);
   const [error, setError] = useState('');
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [remindersLoading, setRemindersLoading] = useState(false);
@@ -146,6 +157,39 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
   const [notificationNotice, setNotificationNotice] = useState('');
 
   useEffect(() => () => activeRequest.current?.controller.abort(), []);
+
+  useEffect(() => {
+    if (!initialPlantId) return;
+    setSelectedPlantId(initialPlantId);
+    const controller = new AbortController();
+    void request<Plant>(`/plants/${encodeURIComponent(initialPlantId)}`, { signal: controller.signal })
+      .then((plant) => {
+        if (!controller.signal.aborted) setRoutePlant(plant);
+      })
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted) setPlantSyncError(displayError(failure, onExpired));
+      });
+    return () => controller.abort();
+  }, [initialPlantId]);
+
+  useEffect(() => {
+    if (!client || !selectedPlant) {
+      setPlantSyncing(false);
+      return;
+    }
+    let active = true;
+    setPlantSyncing(true);
+    setPlantSyncError('');
+    void syncPlant(client, session.user.id, selectedPlant)
+      .then(() => { if (active) setPlantSyncing(false); })
+      .catch((failure: unknown) => {
+        if (active) {
+          setPlantSyncing(false);
+          setPlantSyncError(messageError(failure));
+        }
+      });
+    return () => { active = false; };
+  }, [client, selectedPlant, session.user.id]);
 
   const refreshConversations = useCallback(async () => {
     if (!client) return;
@@ -199,7 +243,7 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
         const plant = garden.page?.items.find((item) => item.id === reminder.plant_id);
         try {
           new Notification('Đến lịch chăm sóc cây', {
-            body: `${plant?.nickname ?? 'Cây của bạn'}: ${reminder.task}`,
+            body: `${plant?.nickname ?? reminder.plantName ?? 'Cây của bạn'}: ${reminder.task}`,
             tag: key,
           });
         } catch {
@@ -241,6 +285,12 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
       const stored = await loadMessages(client, conversation.id);
       setConversationId(conversation.id);
       setConversationTitle(conversation.title);
+      setSelectedPlantId(conversation.plant_id ?? '');
+      if (conversation.plant_id && !plants.some(({ id }) => id === conversation.plant_id)) {
+        void request<Plant>(`/plants/${encodeURIComponent(conversation.plant_id)}`)
+          .then(setRoutePlant)
+          .catch((failure: unknown) => setPlantSyncError(displayError(failure, onExpired)));
+      }
       setMessages(stored.map(messageFromStored));
       retryPayloads.current.clear();
     } catch (failure) {
@@ -256,6 +306,7 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
     useLocation: boolean,
     existingUserMessageId?: string,
     failedAssistantId?: string,
+    plantIdForMessage = selectedPlantId,
   ) {
     if (!client || busy || activeRequest.current) return;
     const text = rawText.trim() || (selectedPhoto ? 'Hãy xem ảnh cây này và gợi ý cách chăm sóc.' : '');
@@ -282,12 +333,12 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
       image: selectedPhoto,
       includeLocation: useLocation,
       userMessageId,
+      plantId: plantIdForMessage || undefined,
     };
     const controller = new AbortController();
     const request: ActiveRequest = { controller, timedOut: false };
     activeRequest.current = request;
     setBusy(true);
-    setWarming(false);
     setError('');
     setLocationNotice('');
     setScheduleNotice('');
@@ -316,7 +367,6 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
       }];
     });
 
-    const warmTimer = window.setTimeout(() => setWarming(true), 10_000);
     const timeoutTimer = window.setTimeout(() => {
       request.timedOut = true;
       controller.abort();
@@ -328,11 +378,17 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
         useLocation ? getOptionalPosition() : Promise.resolve(undefined),
       ]);
       if (useLocation && !position) setLocationNotice('Không lấy được vị trí; câu hỏi vẫn được gửi bình thường.');
+      if (plantIdForMessage) {
+        const plant = plants.find(({ id }) => id === plantIdForMessage);
+        if (!plant) throw new Error('Không tìm thấy hồ sơ cây đang chọn. Hãy chọn lại cây rồi thử lại.');
+        await syncPlant(client, session.user.id, plant);
+      }
       await streamChat(client, {
         message: text,
         ...(conversationId ? { conversationId } : {}),
         ...(image ? { image } : {}),
         ...(position ?? {}),
+        ...(plantIdForMessage ? { plantId: plantIdForMessage } : {}),
       }, {
         onConversationId: (id, sources) => {
           setConversationId(id);
@@ -358,11 +414,9 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
       setError(failure instanceof ChatApiError && failure.kind === 'auth' ? failureText : '');
       handleAuthFailure(failure);
     } finally {
-      window.clearTimeout(warmTimer);
       window.clearTimeout(timeoutTimer);
       if (activeRequest.current === request) activeRequest.current = null;
       setBusy(false);
-      setWarming(false);
     }
   }
 
@@ -375,7 +429,7 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
     const payload = retryPayloads.current.get(assistantId);
     if (!payload || busy) return;
     retryPayloads.current.delete(assistantId);
-    void sendMessage(payload.text, payload.image, payload.includeLocation, payload.userMessageId, assistantId);
+    void sendMessage(payload.text, payload.image, payload.includeLocation, payload.userMessageId, assistantId, payload.plantId);
   }
 
   function choosePhoto(input: HTMLInputElement) {
@@ -413,7 +467,7 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
     try {
       const position = includeLocation ? await getOptionalPosition() : undefined;
       if (includeLocation && !position) setLocationNotice('Không lấy được vị trí; lịch vẫn được tạo mà không có dữ liệu thời tiết.');
-      await syncPlantForSchedule(client, plant);
+      await syncPlantForSchedule(client, session.user.id, plant);
       const result = await createCareSchedule(client, plant.id, position);
       await refreshReminders();
       setScheduleNotice(`Đã tạo ${result.reminders.length} nhắc việc cho ${plant.nickname}.`);
@@ -464,7 +518,6 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
     </section>;
   }
 
-  const plants = garden.page?.items ?? [];
   const groupedReminderList = reminders;
   const prompts = initialPrompts;
 
@@ -474,6 +527,20 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
       <div className="pc-chat-heading">
         <h1 id="chat-title">Trợ lý chăm sóc cây</h1>
         <p>{session.user.email} · {conversationTitle || 'Hỏi về cây hoặc gửi ảnh để được gợi ý'}</p>
+        <label className="pc-chat-plant-picker">
+          <span>Đang tư vấn theo hồ sơ cây</span>
+          <select value={selectedPlantId} disabled={busy || !plants.length} onChange={(event) => {
+            setSelectedPlantId(event.target.value);
+            setPlantSyncError('');
+          }}>
+            <option value="">Chưa chọn cây · tư vấn chung</option>
+            {plants.map((plant) => <option key={plant.id} value={plant.id}>{plant.nickname} · {plant.speciesName}</option>)}
+          </select>
+          <small role="status">{selectedPlant
+            ? `${selectedPlant.nickname} · ${selectedPlant.speciesName}${selectedPlant.location ? ` · ${selectedPlant.location}` : ''}${plantSyncing ? ' · đang đồng bộ' : ''}`
+            : 'Chọn một cây để cá nhân hóa câu trả lời.'}</small>
+          {plantSyncError && <ErrorNotice message={plantSyncError} />}
+        </label>
       </div>
     </header>
 
@@ -496,7 +563,7 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
 
         <section className="pc-chat-side-section">
           <div className="pc-chat-side-heading"><h2>Tạo lịch chăm sóc</h2><Sprout size={18} aria-hidden="true" /></div>
-          <p className="pc-chat-side-help">Khi tạo lịch, tên, loài, ngày trồng và ghi chú cây sẽ được đồng bộ sang Supabase.</p>
+          <p className="pc-chat-side-help">Khi chọn cây hoặc tạo lịch, hồ sơ cây được đồng bộ an toàn sang Supabase để cá nhân hóa tư vấn.</p>
           <ErrorNotice message={garden.error} />
           {garden.page && plants.length === 0 && <p className="pc-chat-side-status">Vườn hiện chưa có cây. <a href="#garden">Thêm cây</a></p>}
           {!garden.page && !garden.error && <p className="pc-chat-side-status">Đang tải cây…</p>}
@@ -529,7 +596,7 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
                 <button type="button" className="pc-chat-reminder-check" aria-label={reminder.done ? 'Đánh dấu chưa xong' : 'Đánh dấu đã xong'} aria-pressed={reminder.done} disabled={scheduleBusyPlant === reminder.id} onClick={() => void toggleReminder(reminder)}>
                   {reminder.done && <Check size={14} aria-hidden="true" />}
                 </button>
-                <span><strong>{reminder.task}</strong><small>{plant?.nickname ?? 'Cây'} · {localDate(reminder.due_date)}</small></span>
+                <span><strong>{reminder.task}</strong><small>{plant?.nickname ?? reminder.plantName ?? 'Cây'} · {localDate(reminder.due_date)}</small></span>
               </li>;
             })}
           </ul>
@@ -553,9 +620,7 @@ export function Chat({ session, onExpired, initialCrop }: { session: PlantCareSe
               <div className={`pc-chat-bubble pc-chat-bubble-${message.role}`}>
                 {message.hasImage && <span className="pc-chat-image-label">Ảnh cây đã gửi</span>}
                 {message.content && <p>{message.content}</p>}
-                {message.streaming && !message.content && (warming
-                  ? <span className="pc-chat-warmup" role="status">Đang khởi động máy chủ, vui lòng đợi…</span>
-                  : <span className="pc-chat-typing" role="status" aria-label="AI đang trả lời"><i /><i /><i /></span>)}
+                {message.streaming && !message.content && <span className="pc-chat-typing" role="status" aria-label="AI đang trả lời"><i /><i /><i /></span>}
                 {message.streaming && message.content && <span className="pc-chat-cursor" aria-hidden="true" />}
                 {message.failure && <p className="pc-chat-message-error" role="status">{message.failure}</p>}
                 {message.retryable && <button type="button" className="text-button" disabled={busy} onClick={() => retryMessage(message.id)}>Thử lại</button>}

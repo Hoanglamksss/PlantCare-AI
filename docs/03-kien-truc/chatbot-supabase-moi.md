@@ -29,13 +29,16 @@ Tính năng chính yêu cầu claim `email_verified` đã ký trong JWT; cấu h
 
 - `conversations` và `messages` được đọc trực tiếp qua Supabase SDK, theo RLS. Lịch sử hiển thị tối đa 50 cuộc trò chuyện; tin nhắn trong mỗi cuộc sắp tăng dần theo `created_at`.
 - Nguồn trích dẫn có trong sự kiện streaming hiện tại. Hợp đồng bảng `messages` không có cột nguồn, vì vậy nguồn không xuất hiện lại khi mở lịch sử cũ.
-- Garden hiện tại tiếp tục là nguồn dữ liệu cây PostgreSQL. Khi người dùng bấm **Tạo lịch** trên một cây, frontend đồng bộ cây đó sang bảng Supabase `plants` bằng cùng UUID, rồi gọi `POST /api/schedule`. Trường ánh xạ: `nickname → name`, `speciesName → species`, `plantedOn → planted_at`, `note → notes`, `location → null`.
-- Cây không bị xóa khỏi Garden và không có migration. Bảng/policy Supabase phải cho phép RLS owner tạo/cập nhật bản ghi với các trường hợp đồng đã nêu và UUID được giữ nguyên. Nếu schema thực tế yêu cầu trường khác hoặc từ chối upsert theo ID, thao tác sẽ báo lỗi; cần thống nhất schema ngoài trước khi thay đổi ứng dụng.
+- Garden PostgreSQL là nguồn dữ liệu cây. Khi mở Chat AI với cây đã chọn, đổi cây, gửi tin nhắn theo cây hoặc tạo lịch, frontend đồng bộ hồ sơ qua Supabase theo `(user_id, external_id)`. Trường ánh xạ: `nickname → name`, `speciesName → species`, `location → location`, `plantedOn → planted_at`, `note → notes`. `external_id` giữ UUID PlantCare; `id` Supabase vẫn dùng làm khóa trong `reminders`.
+- Trường vị trí trồng là tùy chọn, dạng văn bản ngắn (ví dụ ban công/cửa sổ), không yêu cầu địa chỉ nhà. Migration PostgreSQL thêm `user_plants.vi_tri` và trường kết quả AI; migration Supabase bổ sung `plants.external_id` cùng unique index `(user_id, external_id)`. Cả hai chỉ được cung cấp dưới dạng SQL, không tự chạy trên môi trường thật.
+- RLS phải cho phép người dùng chỉ upsert cây của chính mình. `POST /api/chat` gửi `plantId` mỗi lượt; backend tìm cây theo `user_id` và `external_id`, rồi chỉ đưa hồ sơ được chọn vào system prompt. `POST /api/schedule` dùng cùng khóa ngoài để tạo nhắc việc.
 - Nhắc việc được tải từ Supabase `reminders`; thao tác hoàn tất cập nhật `done`. Thông báo trình duyệt dùng giờ địa phương 09:00 của `due_date`, chỉ chạy khi trang đang mở và người dùng đã cấp quyền. Trình duyệt web không bảo đảm thông báo khi ứng dụng đã đóng; cần dịch vụ push/background nếu yêu cầu nhắc nền.
 
 ## Ảnh, vị trí và lỗi
 
-Ảnh JPEG/PNG/WebP có giới hạn gốc 3,7 MB, được thu nhỏ cạnh dài tối đa 1024 px và mã hóa JPEG quality 0.8 trước khi chuyển base64. Luồng chat dùng `fetch` + `ReadableStream`, gom buffer theo sự kiện `data:` và hỗ trợ dừng bằng `AbortController`. Timeout là 120 giây; sau 10 giây hiện thông báo máy chủ có thể đang khởi động.
+Chat nén ảnh có giới hạn gốc 3,7 MB; Quét nhận ảnh gốc tối đa 8 MiB rồi thu nhỏ cạnh dài tối đa 1024 px, mã hóa JPEG quality 0.8 và gửi đến `/api/scan`. Endpoint trả JSON có cấu trúc; lỗi model hoặc phản hồi không hợp lệ được báo rõ, không rơi về lời khuyên mẫu. Kết quả được lưu cùng lần quét. Ảnh lịch sử tải bằng request có Bearer token rồi tạo object URL. Luồng chat dùng `fetch` + `ReadableStream`, mở SSE trước khi nạp ngữ cảnh, timeout 120 giây và chỉ báo ba chấm khi đang chờ.
+
+Bot ghi log thời gian không chứa nội dung người dùng cho xác thực, đọc cây/lịch sử, thời tiết, embedding, model, chữ đầu tiên và tổng thời gian. Thời tiết được cache trong bộ nhớ theo tọa độ làm tròn trong 12 phút; RAG bỏ qua câu chào và câu ngắn dưới bốn từ. Gọi trang gốc bot nền khi mở ứng dụng để giảm độ trễ do cold start. Chưa có số baseline production trước khi bật log; cần so sánh log Render sau khi triển khai.
 
 Vị trí chỉ được xin khi người dùng bật tùy chọn. Nếu bị từ chối, request tiếp tục không có `lat`/`lon`. Các lỗi 400/401/429/503, lỗi mạng và lỗi giữa luồng đều có thông báo tiếng Việt; lỗi có thể thử lại hiển thị nút thử lại.
 

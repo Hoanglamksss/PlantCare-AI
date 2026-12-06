@@ -177,6 +177,7 @@ function PlantDetail({ plant, onExpired, onBack, onChanged, onScanPlant }: Sessi
             {isArchived && <span className="garden-archived"><Archive size={13} aria-hidden="true" />Đã lưu trữ</span>}
           </div>
           <h1 id="garden-plant-title">{plant.nickname}</h1>
+          {plant.location && <p className="garden-planted-date">Vị trí trồng · {plant.location}</p>}
           {plant.plantedOn && <p className="garden-planted-date"><CalendarDays size={17} aria-hidden="true" /> Trồng ngày {formatDate(plant.plantedOn)}</p>}
           {plant.note && <p className="garden-plant-note">{plant.note}</p>}
           <div className="garden-detail-actions">
@@ -246,7 +247,12 @@ function PlantForm({ plant, onExpired, onDismiss, onSaved }: SessionControls & {
       setError('Hãy nhập tên cho cây.');
       return;
     }
-    const values = { nickname, plantedOn: fieldText(data, 'plantedOn') || null, note: fieldText(data, 'note') || null };
+    const values = {
+      nickname,
+      location: fieldText(data, 'location') || null,
+      plantedOn: fieldText(data, 'plantedOn') || null,
+      note: fieldText(data, 'note') || null,
+    };
 
     setError('');
     setBusy(true);
@@ -288,6 +294,11 @@ function PlantForm({ plant, onExpired, onDismiss, onSaved }: SessionControls & {
           <label className="field">
             Ngày trồng
             <input name="plantedOn" type="date" defaultValue={plant?.plantedOn ?? ''} />
+          </label>
+          <label className="field">
+            Vị trí trồng
+            <input name="location" defaultValue={plant?.location ?? ''} placeholder="Ví dụ: ban công, cửa sổ hướng đông" maxLength={120} />
+            <span className="field-hint">Không cần nhập địa chỉ nhà.</span>
           </label>
           <label className="field">
             Ghi chú

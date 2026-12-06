@@ -7,6 +7,7 @@ import { careActivities, careLogColumns, careLogPhotoIds, careLogResponse, journ
 const id = z.uuid();
 const nickname = z.string().trim().min(1).max(80).refine((value) => !value.includes('\0'));
 const note = z.string().trim().max(1000).refine((value) => !value.includes('\0')).nullable();
+const location = z.string().trim().min(1).max(120).refine((value) => !value.includes('\0')).nullable();
 const plantedOn = z.iso.date().refine((value) => !value.startsWith('0000-')).nullable();
 const speciesCode = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 const pagination = {
@@ -16,10 +17,13 @@ const pagination = {
 
 const listPlants = z.strictObject({ ...pagination, archived: z.enum(['true', 'false']).optional() });
 const listCareLogs = z.strictObject(pagination);
-const createPlant = z.strictObject({ speciesCode, nickname, note: note.optional(), plantedOn: plantedOn.optional() });
+const createPlant = z.strictObject({
+  speciesCode, nickname, note: note.optional(), location: location.optional(), plantedOn: plantedOn.optional(),
+});
 const updatePlant = z.strictObject({
   nickname: nickname.optional(),
   note: note.optional(),
+  location: location.optional(),
   plantedOn: plantedOn.optional(),
   archived: z.boolean().optional(),
 }).refine((value) => Object.keys(value).length > 0);
@@ -34,13 +38,14 @@ interface Plant {
   speciesCode: string;
   speciesName: string;
   nickname: string;
+  location: string | null;
   note: string | null;
   plantedOn: string | null;
   archivedAt: Date | null;
 }
 
 const plantColumns = `p.id, s.ma AS "speciesCode", s.ten_vi AS "speciesName",
-  p.biet_danh AS nickname, p.ghi_chu AS note, p.ngay_trong::text AS "plantedOn",
+  p.biet_danh AS nickname, p.vi_tri AS location, p.ghi_chu AS note, p.ngay_trong::text AS "plantedOn",
   p.luu_tru_luc AS "archivedAt"`;
 
 function validate<T>(schema: z.ZodType<T>, input: unknown): T {
@@ -89,12 +94,15 @@ export function createPlantRouter(pool: Pool, requireSession: RequestHandler, re
     const input = validate(createPlant, req.body);
     const { rows } = await pool.query<Plant>(`
       WITH inserted AS (
-        INSERT INTO user_plants (tai_khoan_id, loai_cay_id, biet_danh, ghi_chu, ngay_trong)
-        SELECT $1, id, $3, $4, $5 FROM plant_species WHERE ma = $2 AND dang_hoat_dong
+        INSERT INTO user_plants (tai_khoan_id, loai_cay_id, biet_danh, ghi_chu, ngay_trong, vi_tri)
+        SELECT $1, id, $3, $4, $5, $6 FROM plant_species WHERE ma = $2 AND dang_hoat_dong
         RETURNING *
       )
       SELECT ${plantColumns} FROM inserted p JOIN plant_species s ON s.id = p.loai_cay_id
-    `, [req.auth!.user.id, input.speciesCode, input.nickname, input.note ?? null, input.plantedOn ?? null]);
+    `, [
+      req.auth!.user.id, input.speciesCode, input.nickname, input.note ?? null,
+      input.plantedOn ?? null, input.location ?? null,
+    ]);
     const plant = rows[0];
     if (!plant) {
       throw new HttpError(422, 'SPECIES_UNAVAILABLE', 'Loài cây này hiện chưa được hỗ trợ.');
@@ -121,9 +129,10 @@ export function createPlantRouter(pool: Pool, requireSession: RequestHandler, re
         SET biet_danh = COALESCE($3::text, biet_danh),
             ghi_chu = CASE WHEN $4 THEN $5::text ELSE ghi_chu END,
             ngay_trong = CASE WHEN $6 THEN $7::date ELSE ngay_trong END,
+        vi_tri = CASE WHEN $8 THEN $9::text ELSE vi_tri END,
             luu_tru_luc = CASE
-              WHEN $8::boolean THEN COALESCE(luu_tru_luc, now())
-              WHEN NOT $8 THEN NULL
+          WHEN $10::boolean THEN COALESCE(luu_tru_luc, now())
+          WHEN NOT $10 THEN NULL
               ELSE luu_tru_luc
             END
         WHERE id = $1 AND tai_khoan_id = $2
@@ -133,7 +142,8 @@ export function createPlantRouter(pool: Pool, requireSession: RequestHandler, re
     `, [
       plantId, req.auth!.user.id, input.nickname ?? null,
       input.note !== undefined, input.note ?? null,
-      input.plantedOn !== undefined, input.plantedOn ?? null, input.archived ?? null,
+      input.plantedOn !== undefined, input.plantedOn ?? null,
+      input.location !== undefined, input.location ?? null, input.archived ?? null,
     ]);
     res.json(requirePlant(rows[0]));
   });

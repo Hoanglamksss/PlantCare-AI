@@ -4,7 +4,7 @@ PostgreSQL giữ tài khoản, danh mục, nhật ký, chẩn đoán và công v
 
 [Ràng buộc SQL](rang-buoc.md) · [Vòng đời dữ liệu](vong-doi-du-lieu.md) · [Hợp đồng API](../03-kien-truc/api.md)
 
-[Ảnh sơ đồ bản 0.5](../07-so-do/README.md) là snapshot lịch sử dựng ngày 19/11/2026 từ metadata PostgreSQL đã áp dụng `0001`–`0011`; sơ đồ chưa thể hiện các phần mở rộng sau đó. Migration mới nhất trong mã là `0019`, bổ sung cache thời tiết và backoff nhà cung cấp; chỉ lưu dữ liệu vận hành, không thay đổi tài khoản hoặc dữ liệu nghiệp vụ. Sau rollout, Render `/health/ready` trả 200 với kiểm tra hai bảng mới; chưa chạy staging. Kết quả kiểm tra hiện tại ghi ở [trạng thái](../02-phat-trien/trang-thai.md). [Bản nháp thiết kế cũ](du-thao/README.md) chỉ để tham khảo lịch sử.
+[Ảnh sơ đồ bản 0.5](../07-so-do/README.md) là snapshot lịch sử dựng ngày 19/11/2026 từ metadata PostgreSQL đã áp dụng `0001`–`0011`; sơ đồ chưa thể hiện các phần mở rộng sau đó. `0019` đã thêm cache thời tiết. Migration `0020` hiện chỉ là bản nháp chưa chạy: thêm vị trí trồng và JSON phân tích AI. SQL cho bảng `plants` Supabase cũng được soạn riêng để thêm `external_id`; không có migration nào được chạy trong công việc hiện tại. Kết quả kiểm tra ghi ở [trạng thái](../02-phat-trien/trang-thai.md). [Bản nháp thiết kế cũ](du-thao/README.md) chỉ để tham khảo lịch sử.
 
 Các migration bổ sung sau ERD v2 gồm [0002](../../backend/migrations/0002_community.sql) cho cộng đồng, [0003](../../backend/migrations/0003_symptom_screening.sql) cho kết quả sàng lọc, [0004](../../backend/migrations/0004_home_crops.sql) cho ba loài cây và [0005](../../backend/migrations/0005_journal_photos.sql) cho nhật ký ảnh. [0006](../../backend/migrations/0006_journal_gallery.sql) chuyển ảnh cũ từ `care_logs.anh_id` sang `care_log_photos`. Khóa ngoại ghép giữ ghi chú và từng ảnh cùng chủ, vị trí từ 0 đến 3 xác định thứ tự.
 
@@ -23,6 +23,9 @@ Các migration bổ sung sau ERD v2 gồm [0002](../../backend/migrations/0002_c
 | [0017 · Kênh nhắc](../../backend/migrations/0017_delivery.sql) | Thêm tùy chọn email, thiết bị Push và hàng đợi chuyển phát có retry. |
 | [0018 · Supabase Auth](../../backend/migrations/0018_supabase_auth.sql) | Thêm `accounts.supabase_user_id` duy nhất và cho phép password hash cũ là `NULL` cho JIT user mới. Không xóa bảng/dữ liệu cũ. |
 | [0019 · Cache thời tiết](../../backend/migrations/0019_weather_cache.sql) | Lưu cache theo khu vực và backoff theo nhà cung cấp trong PostgreSQL để dùng qua lần khởi động lại; chỉ lưu dữ liệu tạm thời. |
+| [0020 · Vị trí cây và kết quả AI](../../backend/migrations/0020_plant_location_and_ai_analysis.sql) | Bản nháp chưa chạy: thêm `user_plants.vi_tri` và `diagnoses.ket_qua_ai`. |
+
+Schema Supabase ngoài PostgreSQL của PlantCare cần chạy riêng [SQL thêm `plants.external_id`](supabase-plants-external-id.sql) trước khi deploy chatbot/frontend phiên bản mới. File backfill `external_id` từ `id`, sau đó tạo unique index `(user_id, external_id)` để đồng bộ cây theo chủ tài khoản. Kiểm tra schema/RLS trước khi tự áp dụng; không chạy trên production trong phiên này.
 
 ## Sơ đồ nền tảng ERD v2 rút gọn
 
@@ -78,6 +81,7 @@ erDiagram
         uuid tai_khoan_id FK
         uuid loai_cay_id FK
         text biet_danh
+        text vi_tri
         text ghi_chu
         date ngay_trong
         timestamptz luu_tru_luc
@@ -130,6 +134,7 @@ erDiagram
         numeric do_tin_cay
         text phien_ban_mo_hinh
         text ma_loi
+        jsonb ket_qua_ai
         timestamptz tao_luc
         timestamptz hoan_tat_luc
     }
@@ -155,7 +160,7 @@ erDiagram
 | Cây và nhật ký | Lấy `tai_khoan_id` từ phiên. Tra nhật ký qua cây thuộc chủ sở hữu. Loài của cây giữ cố định từ lúc tạo. Khi ngừng theo dõi, lưu thời điểm lưu trữ để giữ lịch sử. |
 | Ảnh và chẩn đoán | `anh_id`, `tai_khoan_id` và `loai_cay_chon_id` bắt buộc. `UNIQUE (anh_id)` giữ mỗi ảnh thuộc tối đa một chẩn đoán. Khóa ngoại ghép kiểm tra ảnh cùng chủ. Khi có `cay_nguoi_dung_id`, khóa ngoại ba cột kiểm tra cây cùng chủ và đúng loài. Chẩn đoán riêng để trống `cay_nguoi_dung_id`. |
 | Danh mục và hướng dẫn | Mã bệnh duy nhất theo loài. Số phiên bản duy nhất theo bệnh. Tối đa một hướng dẫn đang xuất bản cho mỗi bệnh. Khi xuất bản bản mới, chuyển bản đang dùng sang `retired` trong cùng giao dịch. Giữ bản đã xuất bản để truy lại lịch sử. |
-| Kết quả | `completed` có kết quả, điểm mô hình từ 0 đến 1 và phiên bản mô hình. Chỉ kết quả `disease` có bệnh dự đoán. Khóa ngoại ghép ràng buộc bệnh thuộc loài đã chọn và hướng dẫn thuộc đúng bệnh. `failed` có mã lỗi. `completed` và `failed` có thời điểm kết thúc. |
+| Kết quả | `completed` có kết quả, điểm mô hình từ 0 đến 1 và phiên bản mô hình. Chỉ kết quả `disease` có bệnh dự đoán. Khóa ngoại ghép ràng buộc bệnh thuộc loài đã chọn và hướng dẫn thuộc đúng bệnh. `failed` có mã lỗi. `completed` và `failed` có thời điểm kết thúc. `ket_qua_ai` là JSON tùy chọn từ chatbot, được kiểm tra cấu trúc ở API và không được thay bằng lời khuyên mẫu khi model lỗi. |
 | Công việc nền | `chan_doan_id` vừa là khóa chính vừa là khóa ngoại. Tạo job cùng giao dịch với chẩn đoán và giữ job qua các trạng thái kết thúc để có thể thử lại trên cùng dòng. Worker chỉ nhận job đủ điều kiện theo trạng thái và thời điểm khả dụng. |
 | Gửi lại | Khóa chống trùng duy nhất theo tài khoản. `request_bam` được tính từ ảnh đầu vào, `speciesCode` và `plantId`. Cùng khóa và nội dung trả cùng ID. Cùng khóa khác nội dung trả `409`. Khóa của chẩn đoán vừa xóa trả `410` trong 24 giờ. |
 | Nhật ký quản trị | Ghi người thực hiện, hành động, loại và mã đối tượng, thời điểm. Cặp hành động và loại đối tượng theo danh sách cố định. `doi_tuong_id` có thể tham chiếu các danh mục khác nhau nên log vẫn tồn tại sau khi đối tượng bị xóa. Nếu xóa tài khoản Admin, đặt `nguoi_thuc_hien_id` về `NULL`. |

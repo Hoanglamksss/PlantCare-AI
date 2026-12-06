@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Plant } from './api';
 
-export type Conversation = { id: string; title: string; created_at: string };
+export type Conversation = { id: string; title: string; created_at: string; plant_id: string | null };
 export type StoredMessage = {
   id: string;
   conversation_id: string;
@@ -17,6 +17,7 @@ export type Reminder = {
   due_date: string;
   note: string | null;
   done: boolean;
+  plantName: string | null;
 };
 
 function fail(message: string): never {
@@ -25,7 +26,7 @@ function fail(message: string): never {
 
 export async function listConversations(client: SupabaseClient) {
   const { data, error } = await client.from('conversations')
-    .select('id,title,created_at')
+    .select('id,title,created_at,plant_id')
     .order('created_at', { ascending: false })
     .limit(50)
     .returns<Conversation[]>();
@@ -48,21 +49,36 @@ export async function listReminders(client: SupabaseClient) {
     .select('id,plant_id,task,due_date,note,done')
     .order('due_date', { ascending: true })
     .limit(100)
-    .returns<Reminder[]>();
+    .returns<Omit<Reminder, 'plantName'>[]>();
   if (error) fail('Không tải được danh sách nhắc việc.');
-  return data ?? [];
+  const reminders = data ?? [];
+  const plantIds = [...new Set(reminders.map(({ plant_id }) => plant_id))];
+  if (!plantIds.length) return reminders.map((reminder) => ({ ...reminder, plantName: null }));
+  const { data: plants, error: plantsError } = await client.from('plants')
+    .select('id,name')
+    .in('id', plantIds)
+    .returns<{ id: string; name: string }[]>();
+  if (plantsError) fail('Không tải được tên cây của các nhắc việc.');
+  const names = new Map((plants ?? []).map(({ id, name }) => [id, name]));
+  return reminders.map((reminder) => ({ ...reminder, plantName: names.get(reminder.plant_id) ?? null }));
 }
 
-export async function syncPlantForSchedule(client: SupabaseClient, plant: Plant) {
+export async function syncPlant(client: SupabaseClient, userId: string, plant: Plant) {
   const { error } = await client.from('plants').upsert({
     id: plant.id,
+    user_id: userId,
+    external_id: plant.id,
     name: plant.nickname,
     species: plant.speciesName,
-    location: null,
+    location: plant.location,
     planted_at: plant.plantedOn,
     notes: plant.note,
-  }, { onConflict: 'id' });
+  }, { onConflict: 'user_id,external_id' });
   if (error) fail('Không đồng bộ được cây sang tài khoản Supabase. Hãy kiểm tra quyền truy cập và thử lại.');
+}
+
+export async function syncPlantForSchedule(client: SupabaseClient, userId: string, plant: Plant) {
+  await syncPlant(client, userId, plant);
 }
 
 export async function setReminderDone(client: SupabaseClient, reminderId: string, done: boolean) {
