@@ -139,7 +139,7 @@ Các đường dẫn dưới đây có tiền tố `/api/v1`. Mọi thao tác gh
 | GET /tasks?from=2028-02-01&to=2028-02-29 | Khoảng ngày bao gồm hai đầu, tối đa 62 ngày. Trả items gồm quy tắc, date, nickname, status. Ngày theo UTC+7 |
 | POST /tasks và PATCH hoặc DELETE /tasks/{id} | Dùng cùng cấu trúc với /schedules. Thêm note tối đa 1000 ký tự, remindBefore theo phút (0, 5, 30, 60, 1440), rotation và misting |
 | PUT /tasks/{id}/occurrences/{date} | Nhận status bằng pending, done hoặc skipped. Kiểm tra ngày thực sự thuộc quy tắc và tài khoản sở hữu cây |
-| GET /tasks/weather?region=hanoi | Trả temperature và rain hiện tại, cache 15 phút. Các mã vùng là hanoi, danang, hcm |
+| GET /tasks/weather?region=hanoi | Trả temperature và rain hiện tại, cache 15 phút. Gọi Open-Meteo với timeout 8 giây và thử lại một lần khi timeout/lỗi mạng/HTTP 5xx. Các mã vùng là hanoi, danang, hcm |
 | POST /tasks/suggestion | Nhận plantId, region. Kiểm tra chủ cây. Dùng loài, ngày trồng và thời tiết để trả advice, source, temperature và rain |
 | GET /notifications | Phân trang theo cursor, trả unreadCount và category cho từng mục (schedule, diagnosis, community, system). plantId có thể rỗng |
 | DELETE /notifications/{id} | Xóa một mục thuộc tài khoản. Hai API PATCH đọc từng mục và đọc tất cả vẫn dùng đường dẫn cũ |

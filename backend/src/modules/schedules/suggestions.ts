@@ -7,8 +7,36 @@ const cities = { hanoi: [21.03, 105.85], danang: [16.05, 108.20], hcm: [10.78, 1
 type Weather = { temperature: number; rain: number };
 type CropProfile = { species: string; code: string; plantedOn: string | null };
 const forecasts = new Map<string, { weather: Weather; expires: number }>();
+const weatherTimeoutMs = 8_000;
 
-export async function currentWeather(region: z.infer<typeof regionSchema>): Promise<Weather> {
+class WeatherProviderError extends Error {
+  constructor(readonly status: number) {
+    super('weather_provider_error');
+  }
+}
+
+function isTransientWeatherError(error: unknown): boolean {
+  return error instanceof TypeError
+    || error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)
+    || error instanceof WeatherProviderError && error.status >= 500;
+}
+
+function weatherFailureReason(error: unknown): string {
+  if (error instanceof WeatherProviderError) return `http_${error.status}`;
+  if (error instanceof z.ZodError) return 'invalid_payload';
+  if (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)) return 'timeout';
+  if (error instanceof TypeError) {
+    const cause = error.cause;
+    if (cause && typeof cause === 'object' && 'code' in cause
+      && typeof cause.code === 'string' && /^[A-Z0-9_]+$/.test(cause.code)) {
+      return cause.code;
+    }
+    return 'network_error';
+  }
+  return 'unknown';
+}
+
+export async function currentWeather(region: z.infer<typeof regionSchema>, requestId: string): Promise<Weather> {
   const saved = forecasts.get(region);
   if (saved && saved.expires > Date.now()) return saved.weather;
 
@@ -17,16 +45,23 @@ export async function currentWeather(region: z.infer<typeof regionSchema>): Prom
   url.search = new URLSearchParams({
     latitude: String(latitude), longitude: String(longitude), current: 'temperature_2m,precipitation',
   }).toString();
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(4500) });
-    if (!response.ok) throw new Error('weather_unavailable');
-    const { current } = z.object({ current: z.object({ temperature_2m: z.number(), precipitation: z.number() }) }).parse(await response.json());
-    const weather = { temperature: current.temperature_2m, rain: current.precipitation };
-    forecasts.set(region, { weather, expires: Date.now() + 900000 });
-    return weather;
-  } catch {
-    throw new HttpError(503, 'WEATHER_UNAVAILABLE', 'Chưa tải được thời tiết khu vực.');
+  let failure: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(weatherTimeoutMs) });
+      if (!response.ok) throw new WeatherProviderError(response.status);
+      const { current } = z.object({ current: z.object({ temperature_2m: z.number(), precipitation: z.number() }) }).parse(await response.json());
+      const weather = { temperature: current.temperature_2m, rain: current.precipitation };
+      forecasts.set(region, { weather, expires: Date.now() + 900000 });
+      return weather;
+    } catch (error) {
+      failure = error;
+      if (attempt === 0 && isTransientWeatherError(error)) continue;
+      break;
+    }
   }
+  console.warn(`[weather] provider_unavailable region=${region} reason=${weatherFailureReason(failure)} request_id=${requestId}`);
+  throw new HttpError(503, 'WEATHER_UNAVAILABLE', 'Chưa tải được thời tiết khu vực.');
 }
 
 export async function suggestCare(crop: CropProfile, weather: Weather) {

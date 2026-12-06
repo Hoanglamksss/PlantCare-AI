@@ -146,7 +146,7 @@ export function createScheduleRouter(pool: Pool, requireSession: RequestHandler,
   const midnight = (date:string) => new Date(date+'T00:00:00+07:00');
   router.get('/tasks/weather', requireSession, async (req, res) => {
     const { region } = parse(z.strictObject({ region: regionSchema }), req.query);
-    res.json(await currentWeather(region));
+    res.json(await currentWeather(region, res.locals.requestId));
   });
 
   const suggestionLimit = new AttemptWindow(20);
@@ -160,7 +160,7 @@ export function createScheduleRouter(pool: Pool, requireSession: RequestHandler,
        FROM user_plants p JOIN plant_species s ON s.id = p.loai_cay_id
        WHERE p.id=$1 AND p.tai_khoan_id=$2 AND p.luu_tru_luc IS NULL`, [plantId, owner]);
     if (!crop) throw new HttpError(404, 'PLANT_NOT_FOUND', 'Không tìm thấy cây trong vườn.');
-    res.json(await suggestCare(crop, await currentWeather(region)));
+    res.json(await suggestCare(crop, await currentWeather(region, res.locals.requestId)));
   });
   router.get('/tasks',requireSession,async(req,res)=>{
     const {from,to}=parse(z.strictObject({from:day,to:day}),req.query);
