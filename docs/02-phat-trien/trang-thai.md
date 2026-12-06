@@ -1,6 +1,6 @@
 # Trạng thái bàn giao
 
-**06/12/2026 · Supabase Auth dùng chung và xử lý phiên hết hạn đã được đưa lên production.** Nhánh `main` hiện ở commit `9fd0dfc`; frontend/backend build đạt, backend Render ready và Vercel phục vụ bundle mới. Session cũ bị 401 giờ được refresh một lần, xóa local nếu bị từ chối, và các lần kiểm tra tài khoản trùng được gộp. Browser test với session giả/429 xác nhận chỉ một lần gọi `/auth/me` và refresh, sau đó session bị xóa. Cần người dùng đăng nhập lại để xác minh tài khoản thật. Hook email, cấp Admin và xoay khóa còn mở. Đọc trang này trước; chỉ mở tài liệu thuộc phần đang làm. [Lịch sử các phiên](lich-su-phien.md) · [Quyết định](quyet-dinh.md) · [Mục lục](../../README.md)
+**06/12/2026 · Render backend đã được khôi phục.** Deploy môi trường sau khi đặt `COMMUNITY_ALIAS_SECRET` ngẫu nhiên 32 byte trực tiếp trong Render hiện `Live` trên commit `d4c8ae7`; `/health/live` và `/health/ready` đều trả HTTP 200. Mẫu Render và quyết định D27 ghi rõ yêu cầu mà không lưu secret. Thay secret có thể làm bí danh cộng đồng deterministic thay đổi. Supabase Auth dùng chung và xử lý phiên hết hạn đã được đưa lên production; session cũ bị 401 được refresh một lần, xóa local nếu bị từ chối, và các lần kiểm tra tài khoản trùng được gộp. Cần đăng nhập lại để xác minh tài khoản thật; Custom Access Token Hook, cấp Admin và xoay khóa đã chia sẻ còn mở. Đọc trang này trước; chỉ mở tài liệu thuộc phần đang làm. [Lịch sử các phiên](lich-su-phien.md) · [Quyết định](quyet-dinh.md) · [Mục lục](../../README.md)
 
 ## Đã có trong mã nguồn
 
@@ -15,6 +15,7 @@
 
 ## Bằng chứng
 
+- 06/12/2026 · Render backend trước đó thoát vì thiếu `COMMUNITY_ALIAS_SECRET`. Đã tạo secret ngẫu nhiên 32 byte trực tiếp trong Render, deploy lại commit `d4c8ae7` đạt trạng thái `Live`; `/health/live` và `/health/ready` đều trả `200 {"status":"ok"}`. Không lưu giá trị secret vào Git.
 - 06/12/2026 · Chẩn đoán 401 production: Vercel trước đó phục vụ `index-G7xbOVuc.js` từ `main` cũ, nơi app gọi `/auth/me` bằng cookie phiên cũ; hợp đồng backend hiện tại dùng Bearer Supabase. Fast-forward `main` lên `d11b2ed`; Vercel sau đó phục vụ `index-CoGeTxof.js`. Kiểm tra browser session mới ở trạng thái guest xác nhận không phát sinh request `/api/v1/auth/me`; `/health/ready` backend trả 200. Người dùng cần đăng nhập lại để tạo Supabase session mới; chưa kiểm tra đăng nhập bằng tài khoản thật trong browser.
 - 06/12/2026 · Ảnh console mới cho thấy session lưu cũ bị `/auth/me` từ chối, sau đó refresh Supabase gặp `over_request_rate_limit`. Đã gộp refresh concurrent, xóa session local khi refresh bị lỗi hoặc token mới vẫn 401, và gộp yêu cầu `/auth/me` trùng lúc khởi động (bỏ xử lý `INITIAL_SESSION` trùng với `getSession`). Vercel phục vụ `index-F4vzf1ew.js`; Playwright trên production với session giả và phản hồi 401/429 giả ghi nhận đúng một `/auth/me`, một refresh, session bị xóa và UI về guest. Không gửi request thử nghiệm tới Supabase thật. Người dùng cần đăng nhập lại; chưa xác minh tài khoản thật.
 
