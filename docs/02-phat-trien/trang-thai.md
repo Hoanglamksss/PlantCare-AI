@@ -1,6 +1,6 @@
 # Trạng thái bàn giao
 
-**06/12/2026 · Đã triển khai hợp nhất đăng nhập PlantCare và chatbot bằng Supabase Auth trên nhánh `feature/supabase-single-auth`.** Frontend build, backend typecheck/build, care unit tests, script syntax, Compose config và kiểm tra OpenAPI đạt. JWT/JIT/Admin đã được chuyển; dữ liệu cũ được giữ. Chưa áp dụng migration hay thử Supabase thật; chưa commit/push hoặc deploy. Đọc trang này trước; chỉ mở tài liệu thuộc phần đang làm. [Lịch sử các phiên](lich-su-phien.md) · [Quyết định](quyet-dinh.md) · [Mục lục](../../README.md)
+**06/12/2026 · Supabase Auth dùng chung đã được đưa lên production.** Nhánh `main` hiện ở commit `d11b2ed`; backend/frontend build đạt, backend Render ready và Vercel phục vụ bundle mới. Lỗi 401 phát sinh từ frontend production cũ gọi `/auth/me` theo cookie, không theo Bearer; sau deploy, phiên khách không còn gọi endpoint đó. Cần xác minh đăng nhập thật sau khi người dùng đăng nhập lại. Hook email, cấp Admin và xoay khóa còn mở. Đọc trang này trước; chỉ mở tài liệu thuộc phần đang làm. [Lịch sử các phiên](lich-su-phien.md) · [Quyết định](quyet-dinh.md) · [Mục lục](../../README.md)
 
 ## Đã có trong mã nguồn
 
@@ -14,6 +14,8 @@
 - Chuỗi migration trong mã là `0001`–`0018`. `0018` chỉ thêm mapping Supabase và cho phép password hash cũ NULL; các bảng OTP/phiên và dữ liệu hiện có được giữ. Không có rollback SQL cho `0018` vì sẽ xóa mapping/tài khoản mới. Chưa chạy migration trên môi trường nào. [Dữ liệu và ràng buộc](../04-du-lieu/README.md)
 
 ## Bằng chứng
+
+- 06/12/2026 · Chẩn đoán 401 production: Vercel trước đó phục vụ `index-G7xbOVuc.js` từ `main` cũ, nơi app gọi `/auth/me` bằng cookie phiên cũ; hợp đồng backend hiện tại dùng Bearer Supabase. Fast-forward `main` lên `d11b2ed`; Vercel sau đó phục vụ `index-CoGeTxof.js`. Kiểm tra browser session mới ở trạng thái guest xác nhận không phát sinh request `/api/v1/auth/me`; `/health/ready` backend trả 200. Người dùng cần đăng nhập lại để tạo Supabase session mới; chưa kiểm tra đăng nhập bằng tài khoản thật trong browser.
 
 - 06/12/2026 · `plant-bot/server.js` đã hỗ trợ hỏi theo `plantId`, kiểm tra cây trước khi tạo hội thoại và trả các lời nhắc vừa lưu kèm ID. Kiểm tra cú pháp và 8 ca qua router Express với Supabase/Gemini giả lập đều đạt, gồm cả hỏi tiếp và lỗi đọc/ghi. Bước tiếp theo trên staging là xác nhận cột `conversations.plant_id` nhận UUID hoặc `null`, quyền đọc cây qua RLS và ID trong phản hồi tạo lịch.
 
@@ -44,13 +46,13 @@
 
 7. 06/12/2026 · Kiểm tra external vận hành: backend chính `https://plantcare-ai-r5z3.onrender.com/health/live` và `/health/ready` trả `{"status":"ok"}`; tên miền [www.plantcare.io.vn](https://www.plantcare.io.vn/) gọi API Bearer/lọc Origin thành công bằng script domain. Chatbot `https://plant-bot-1.onrender.com` đã chuyển từ HTTP 503 sang trả "Plant bot đang chạy"; JWKS của Supabase trả danh sách key ES256 thành công.
 8. Cấu hình production đã cập nhật URL Supabase `ezkmucjkerzinndspeay.supabase.co`, URL chatbot `plant-bot-1.onrender.com`, publishable key và hai origin frontend vào mẫu môi trường. Publishable key đã lưu tại `frontend/.env.production` (được Git bỏ qua); frontend build/typecheck production đạt.
-9. 06/12/2026 · Render API đã cập nhật biến môi trường cho backend và chatbot, kích hoạt deploy của hai service và xác nhận cả hai deploy ở trạng thái live. `/health/live` và `/health/ready` của backend đạt sau deploy; migration `0018` được entrypoint backend chạy trước HTTP. Phần Custom Access Token Hook, app_metadata Admin cho `admin@gmail.com` và deploy biến Vercel chưa thể hoàn tất qua máy này; secret key Supabase vừa được Supabase cảnh báo khi dùng ngoài protected environment, cần xoay khóa ngay trong Dashboard.
+9. 06/12/2026 · Render backend/chatbot đã deploy live; migration `0018` chạy qua entrypoint backend. Vercel production đã được cập nhật bằng `main` `d11b2ed` và serving bundle mới. Chưa xác minh đăng nhập thật; Custom Access Token Hook và `app_metadata.role=admin` cho `admin@gmail.com` vẫn chờ cấu hình Supabase. Các khóa từng được chia sẻ qua chat cần được xoay.
 
-1. Hoàn tất build/typecheck và kiểm tra OpenAPI/smoke script đã chuyển sang Bearer.
-2. Tạo/configure Custom Access Token Hook để ký claim `email_verified`; cấp `app_metadata.role=admin` bằng Supabase Admin API trên máy vận hành.
-3. Đặt biến Supabase trên Vercel/Render, cấu hình origin `www` và apex, áp dụng migration `0018` trên staging backup rồi kiểm tra JIT, đăng nhập, refresh token, API 401/403/200, chatbot và Admin.
-4. Chạy smoke scripts chỉ với tài khoản test riêng và access tokens mới; không chạy trên production. Không xóa các bảng OTP/sessions legacy hoặc bất kỳ dữ liệu nào.
-5. Triển khai backend và frontend cùng cửa sổ thay đổi ngắn; người dùng đăng nhập lại. Chưa commit/push/deploy trong phiên này.
+1. Xoay Supabase secret key và Render API key đã lộ; cập nhật secret key mới vào Render backend/chatbot cần thiết, rồi thu hồi khóa cũ.
+2. Chạy SQL và bật Custom Access Token Hook trong Supabase để ký claim `email_verified`.
+3. Cấp `app_metadata.role=admin` cho tài khoản đã xác minh `admin@gmail.com` bằng Supabase Admin API; kiểm tra role sau khi đăng nhập lại.
+4. Đăng nhập lại trên `www.plantcare.io.vn` và kiểm tra `/auth/me`, refresh token, quyền User/Admin, chatbot.
+5. Chạy smoke chỉ với tài khoản test riêng; không xóa dữ liệu production hoặc các bảng OTP/session legacy.
 
 - 22/11: đã đối chiếu luồng chat và ảnh trong mã, soạn [đề xuất nâng cấp chờ duyệt](../03-kien-truc/de-xuat-nang-cap-ai.md). Cần tái hiện lỗi ảnh trên Vercel; chưa đổi mã, API hay schema.
 - 22/11: bổ sung luồng gửi ảnh, sàng lọc và hỏi tiếp ngay trong chatbot vào đề xuất chờ duyệt. Chưa triển khai.
