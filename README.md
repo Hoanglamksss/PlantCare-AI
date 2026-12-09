@@ -8,7 +8,7 @@
 
 **Trạng thái · Chuyển xác thực sang Supabase Auth đang được nghiệm thu.** Có hồ sơ cây, nhật ký nhiều ảnh, cộng đồng nhiều bài với bình luận ảnh/trả lời/cảm xúc, hồ sơ cá nhân và trang Admin. Lịch chăm sóc lưu trên PostgreSQL, tạo thông báo trong app theo giờ Việt Nam. Bộ sàng lọc Python dựa trên vùng vàng và đốm sẫm; mô hình nhận diện từng bệnh cần dữ liệu gán nhãn và đánh giá độc lập. [Snapshot bàn giao ngắn](docs/02-phat-trien/trang-thai.md) ghi rõ bằng chứng đã có và phần còn mở.
 
-**Giao diện.** Nền kem, xanh trầm, thẻ bo tròn và màu nhấn theo hoạt động. Menu có Home, Đặt lịch, Quét, Chat AI và Cộng đồng; Hồ sơ mở từ header, Admin chỉ hiện với tài khoản có quyền. Lịch cũ trong trình duyệt được nhập lên server bằng khóa chống trùng. [Ghi chú thiết kế](docs/05-prompt/giao-dien-18-11.md)
+**Giao diện.** Theo [ảnh tham chiếu responsive 10/12](docs/05-prompt/giao-dien-10-12.md): nền kem, xanh trầm, thẻ pastel bo tròn, sidebar trên PC và thanh điều hướng dưới trên điện thoại. Có Tổng quan, Cây của tôi, Lịch chăm sóc, Quét, Chuyên gia AI và Cộng đồng; Hồ sơ mở từ header, Admin chỉ hiện với tài khoản có quyền. Lịch cũ trong trình duyệt được nhập lên server bằng khóa chống trùng. [Ghi chú thiết kế](docs/05-prompt/giao-dien-18-11.md)
 
 [API thực tế](docs/03-kien-truc/api.md) · [Cộng đồng và quyền riêng tư](docs/03-kien-truc/cong-dong.md) · [Sơ đồ bản 0.5](docs/07-so-do/README.md) · [Cách tích hợp AI](docs/03-kien-truc/tich-hop-ai.md) · [Triển khai VPS](deploy/README.md)
 

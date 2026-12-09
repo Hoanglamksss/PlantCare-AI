@@ -1,4 +1,7 @@
 # Trạng thái bàn giao
+**10/12/2026 · Giao diện responsive điện thoại/PC đã hoàn tất, chờ rollout Vercel.** Đã thay khung PC bằng sidebar xanh đậm, dashboard/thẻ pastel, welcome/đăng nhập lá SVG, vườn cây hai cột mobile; đồng bộ lịch, Quét, AI và Cộng đồng. Chat mobile đã sửa vùng hiển thị để composer không bị menu che. Tìm cây và biểu đồ bảy ngày dùng dữ liệu hiện có; không sửa backend/API/schema/quyền/cấu hình môi trường.
+
+**Bằng chứng.** Frontend typecheck/build đạt với dependency đã khóa; 92 kiểm tra Chromium bằng fixture tại 320/390/768/1024/1280/1440/1920 px và viewport chat thu hẹp đều đạt, không có lỗi JavaScript/tràn ngang; tìm cây, mở thêm cây, hoàn thành việc và link lịch PC đạt. 25 kiểm thử hồi quy ảnh riêng tư/đồng bộ/lịch/Quét đạt, diff check đạt. [Ảnh và báo cáo](../06-kiem-thu/anh-responsive-10-12/README.md) · [Thiết kế mới](../05-prompt/giao-dien-10-12.md). Còn mở: bàn phím/camera trên điện thoại thật và luồng đăng nhập/AI/ảnh bằng tài khoản riêng. Bước tiếp: push commit `[skip render]` lên main, xác nhận Vercel success và hash bundle online trùng build local; không deploy lại backend không đổi.
 
 **07/12/2026 · Đã deploy sửa ảnh và tên người đăng Cộng đồng · `296e38c`.** Vercel success, bundle `index-Da8Z7vci.js` HTTP 200 có SHA-256 trùng build local. Render lần đầu không mở cổng và port scan timeout; triển khai lại cùng commit, không đổi cấu hình, đã live ở `dep-dcar9a0m7kps7399aakg`. Log có migrations up to date và embedded Python ready; health live/ready trả 200 sau rollout, domain check guest 401/Origin lạ 403 đạt.
 

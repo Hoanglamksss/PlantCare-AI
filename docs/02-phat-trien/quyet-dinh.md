@@ -43,6 +43,8 @@
 
 | D35 | Sửa Cộng đồng theo phản hồi người dùng · 07/12/2026 | Ảnh riêng từng bị gán thẳng vào `img.src`, thiếu Bearer sau khi bỏ cookie auth. Tải ảnh API qua `requestBlob` và object URL, giữ kiểm tra quyền/thu hồi quyền ở backend; sửa cả các chỗ dùng chung còn lỗi như avatar và nhật ký. Thay phần bí danh của D09 theo yêu cầu hiện tên: `author` ưu tiên tên hiển thị người dùng đã đặt trong Hồ sơ, trống thì giữ bí danh; không tự dùng email/điện thoại. Ghi rõ tên hiển thị xuất hiện trên bài/bình luận; trường API giữ kiểu string, không lộ ID hoặc hồ sơ nội bộ. Không đổi schema hoặc nới quyền đọc ảnh. |
 
+| D36 | Người dùng yêu cầu giao diện điện thoại/PC và deploy · 10/12/2026 | Thay phần bố cục của D16 bằng hai ảnh tham chiếu mới: sidebar xanh đậm trên PC, nền kem/thẻ pastel, SVG lá và cây, năm tab mobile. Giữ API/backend/schema/quyền và dữ liệu thật; biểu đồ hồng dùng số công việc đã lưu theo ngày thay cho độ ẩm chưa có nguồn. Tìm cây chỉ trong các trang đã tải. Chỉ triển khai frontend Vercel hiện có, dùng `[skip render]` theo cơ chế đang dùng để tránh build backend không đổi. [Thiết kế và lý do](../05-prompt/giao-dien-10-12.md) · [Bằng chứng](../06-kiem-thu/anh-responsive-10-12/README.md) |
+
 Khi duyệt hoặc sửa, ghi người duyệt, ngày, lý do thay đổi và liên kết bằng chứng ngay ở mục tương ứng.
 
 Lịch sử trạng thái các phiên cũ được giữ ở [lịch sử phiên](lich-su-phien.md). Kết quả xác minh hiện tại ở [snapshot bàn giao](trang-thai.md); nguồn schema là migration thực thi. [Sơ đồ và phạm vi snapshot](../07-so-do/README.md)

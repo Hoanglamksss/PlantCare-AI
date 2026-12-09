@@ -4,7 +4,7 @@ import { getSupabaseClient } from './supabase';
 import { PasswordReset } from './PasswordReset';
 import { Brand, ErrorNotice } from './ui';
 import { newPasswordError } from './password';
-import indoorPlant from './assets/indoor-monstera.webp';
+import { LeafBackdrop } from './LeafBackdrop';
 import './auth.css';
 
 function authErrorMessage(error: unknown) {
@@ -15,13 +15,14 @@ function authErrorMessage(error: unknown) {
   return 'Không thể xác thực tài khoản. Vui lòng kiểm tra thông tin và thử lại.';
 }
 
-export function AuthForm({ initialNotice, description, onLogin }: {
+export function AuthForm({ initialNotice, initialMode = 'login', description, onLogin }: {
   initialNotice?: string;
+  initialMode?: 'login' | 'register';
   description?: string;
   onLogin: () => void;
 }) {
   const [resetting, setResetting] = useState(false);
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
@@ -83,14 +84,15 @@ export function AuthForm({ initialNotice, description, onLogin }: {
 
   if (resetting) return <PasswordReset back={(message) => { setResetting(false); setError(''); setNotice(message ?? ''); }} />;
   return <div className="auth-form" data-mode={mode}>
-    {!isRegister && <div className="auth-photo">
-      <img src={indoorPlant} alt="Chậu trầu bà xanh trong góc nhà đầy nắng" width={1122} height={1402} fetchPriority="high" />
+    <div className="auth-photo">
+      <LeafBackdrop />
       <a className="auth-photo-brand" href="#home" aria-label="PlantCare AI · Trang chủ"><Brand /></a>
-    </div>}
+      <div className="auth-art-copy"><span>MỘT CHÚT XANH MỖI NGÀY</span><h2>Cùng bạn chăm chút<br />từng chiếc lá.</h2><p>Một khu vườn khỏe mạnh bắt đầu từ những điều nhỏ bé.</p></div>
+    </div>
     <div className="auth-form-body">
-      {isRegister && <button className="auth-back" type="button" onClick={changeMode} disabled={busy}><ArrowLeft size={21} aria-hidden="true" /> Tạo tài khoản</button>}
+      {isRegister && <button className="auth-back" type="button" onClick={changeMode} disabled={busy}><ArrowLeft size={21} aria-hidden="true" /> Quay lại đăng nhập</button>}
       {isRegister && <span className="auth-leaf" aria-hidden="true"><Leaf size={29} strokeWidth={1.5} /></span>}
-      <h1>{isRegister ? <>Một khu vườn nhỏ.<br />Khởi đầu từ bạn.</> : <>Chăm cây xanh,<br />nuôi an lành.</>}</h1>
+      <h1>{isRegister ? 'Tạo khu vườn của bạn' : 'Chào mừng trở lại'}</h1>
       <p className="auth-description">{isRegister ? 'Tạo tài khoản PlantCare để lưu cây và lịch chăm sóc.' : description ?? 'Đăng nhập để cùng cây lớn lên mỗi ngày.'}</p>
       {notice && <p className="notice" role="status">{notice}</p>}
       <ErrorNotice message={error} />
@@ -126,12 +128,12 @@ export function AuthForm({ initialNotice, description, onLogin }: {
               {!password ? 'Dùng ít nhất 12 ký tự để bảo vệ khu vườn của bạn.' : passwordError || 'Độ dài mật khẩu hợp lệ.'}
             </span>}
           </label>
+          {!isRegister && <div className="auth-login-options"><button type="button" className="text-button" disabled={busy} onClick={() => setResetting(true)}>Quên mật khẩu?</button></div>}
           <button className="button button-primary auth-submit" type="submit" disabled={busy}>
             {busy ? 'Đang xử lý…' : isRegister ? 'Tạo tài khoản' : 'Đăng nhập'}
           </button>
         </fieldset>
       </form>
-      {!isRegister && <button type="button" className="text-button" disabled={busy} onClick={() => setResetting(true)}>Quên mật khẩu?</button>}
       <div className="auth-toggle">
         <span>{isRegister ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}</span>
         <button type="button" className="text-button" disabled={busy} onClick={changeMode}>{isRegister ? 'Đăng nhập' : 'Đăng ký'}</button>

@@ -2,7 +2,7 @@ import {openPlantDetail} from './plant-transition';
 import {Skeleton} from './Feedback';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Archive, ArrowLeft, ArrowRight, CalendarDays, ChevronRight, Leaf, Pencil, Plus, RotateCcw, Share2 } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRight, CalendarDays, Droplet, Leaf, Pencil, Plus, RotateCcw, Search, Share2, Sun } from 'lucide-react';
 import { displayError, request } from './api';
 import type { Plant, Species } from './api';
 import { usePage } from './collections';
@@ -15,17 +15,21 @@ import './garden.css';
 type SessionControls = { onExpired: () => void };
 type ScanAction = { onScanPlant: (plant: Pick<Plant, 'id' | 'speciesCode'>) => void };
 
-export function Garden({ onExpired, onScanPlant, initialPlantId, seed, initialAdding = false, onBackToList }: SessionControls & ScanAction & {
+export function Garden({ onExpired, onScanPlant, initialPlantId, initialSearch = '', seed, initialAdding = false, onBackToList }: SessionControls & ScanAction & {
   seed?:Plant;
   initialPlantId?: string;
+  initialSearch?: string;
   initialAdding?: boolean;
   onBackToList?: () => void;
 }) {
   const [archived, setArchived] = useState(false);
+  const [search, setSearch] = useState(initialSearch);
   const [plant, setPlant] = useState<Plant | null>(seed ?? null);
   const [formOpen, setFormOpen] = useState(initialAdding);
   const [openingPlant, setOpeningPlant] = useState(!!initialPlantId && !seed);
   const [openError, setOpenError] = useState('');
+
+  useEffect(() => { setSearch(initialSearch); }, [initialSearch]);
 
   useEffect(() => {
     if (!initialPlantId) return;
@@ -70,16 +74,17 @@ export function Garden({ onExpired, onScanPlant, initialPlantId, seed, initialAd
           <h1 id="garden-title">Cây của tôi</h1>
           <p className="muted">Một góc vườn, những lần chăm sóc.</p>
         </div>
-        <button className="button button-primary" onClick={() => setFormOpen(true)}>
+        <button className="button button-primary garden-add-button" onClick={() => setFormOpen(true)}>
           <Plus size={18} aria-hidden="true" /> Thêm cây
         </button>
       </div>
+      <label className="garden-search"><Search size={19} aria-hidden="true" /><span className="sr-only">Tìm cây đã tải theo tên hoặc loài</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Tìm cây của bạn" maxLength={100} /></label>
       <div className="filters garden-filters" aria-label="Lọc theo trạng thái">
         <button className="filter" aria-pressed={!archived} onClick={() => setArchived(false)}><Leaf size={15} aria-hidden="true" /> Đang theo dõi</button>
         <button className="filter" aria-pressed={archived} onClick={() => setArchived(true)}><Archive size={15} aria-hidden="true" /> Đã lưu trữ</button>
       </div>
       <ErrorNotice message={openError} />
-      <PlantList key={String(archived)} archived={archived} onSelect={value=>openPlantDetail(()=>setPlant(value))} onExpired={onExpired} />
+      <PlantList key={String(archived)} archived={archived} search={search} onSelect={value=>openPlantDetail(()=>setPlant(value))} onExpired={onExpired} />
       {formOpen && (
         <PlantForm
           onExpired={onExpired}
@@ -95,12 +100,15 @@ export function Garden({ onExpired, onScanPlant, initialPlantId, seed, initialAd
   );
 }
 
-function PlantList({ archived, onSelect, onExpired }: {
+function PlantList({ archived, search, onSelect, onExpired }: {
   archived: boolean;
+  search: string;
   onSelect: (plant: Plant) => void;
   onExpired: () => void;
 }) {
   const { page, error, loadingMore, loadMore, reload } = usePage<Plant>(`/plants?archived=${archived}`, onExpired);
+  const query = search.trim().toLocaleLowerCase('vi-VN');
+  const matches = page?.items.filter(plant => `${plant.nickname} ${plant.speciesName}`.toLocaleLowerCase('vi-VN').includes(query));
 
   return (
     <section className="garden-list" aria-label={archived ? 'Cây đã lưu trữ' : 'Cây đang theo dõi'}>
@@ -115,18 +123,18 @@ function PlantList({ archived, onSelect, onExpired }: {
           <p className="muted">{archived ? 'Cây bạn lưu trữ sẽ xuất hiện ở đây.' : 'Chọn Thêm cây để tạo hồ sơ và bắt đầu ghi nhật ký.'}</p>
         </div>
       )}
-      {page && page.items.length > 0 && (
+      {page && page.items.length > 0 && matches?.length === 0 && <div className="empty-state garden-empty"><Search size={26} aria-hidden="true" /><h2>Chưa tìm thấy cây</h2><p className="muted">Thử tên khác{page.nextCursor ? ' hoặc tải thêm cây để tiếp tục tìm.' : '.'}</p></div>}
+      {matches && matches.length > 0 && (
         <div className="garden-card-grid">
-          {page.items.map((plant) => (
-            <button key={plant.id} className="garden-plant-card" onClick={() => onSelect(plant)}>
+          {matches.map((plant) => (
+            <button key={plant.id} className="garden-plant-card" data-species={plant.speciesCode} onClick={() => onSelect(plant)}>
               <PlantPhoto plantId={plant.id} speciesCode={plant.speciesCode} className="garden-species-photo" />
               <span className="garden-card-copy">
-                <span className="garden-species">{plant.speciesName}</span>
                 <strong>{plant.nickname}</strong>
+                <span className="garden-card-species">{plant.speciesName}</span>
                 {plant.plantedOn && <span className="garden-card-date"><CalendarDays size={13} aria-hidden="true" />{formatDate(plant.plantedOn)}</span>}
-                <span className="garden-card-link">Xem cây <ArrowRight size={14} aria-hidden="true" /></span>
+                <span className="garden-card-link"><Sun size={15} aria-hidden="true" /><Droplet size={14} aria-hidden="true" /><span className="sr-only">Xem hồ sơ cây</span><ArrowRight size={14} aria-hidden="true" /></span>
               </span>
-              <ChevronRight className="garden-card-chevron" size={19} aria-hidden="true" />
             </button>
           ))}
         </div>

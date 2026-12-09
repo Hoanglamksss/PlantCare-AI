@@ -39,7 +39,7 @@
 }
 
 .button-primary::before {
-  content: "";
+  content: none;
   position: absolute;
   inset: -2px -40%;
   z-index: -1;
@@ -626,16 +626,6 @@ summary {
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
-}
-
-.home-dashboard .home-plant-grid {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-columns: none;
-  grid-auto-columns: min(82%,21rem);
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  padding: .25rem 0 .75rem;
 }
 
 .home-plant-card {

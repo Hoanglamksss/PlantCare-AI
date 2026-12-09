@@ -1,0 +1,798 @@
+{
+  "results": [
+    {
+      "member": false,
+      "route": "home",
+      "width": 320,
+      "scrollWidth": 320,
+      "title": "Ứng dụng tốt nhất cho cây của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login",
+      "width": 320,
+      "scrollWidth": 320,
+      "title": "Chào mừng trở lại",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login?mode=register",
+      "width": 320,
+      "scrollWidth": 320,
+      "title": "Tạo khu vườn của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "home",
+      "width": 390,
+      "scrollWidth": 390,
+      "title": "Ứng dụng tốt nhất cho cây của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login",
+      "width": 390,
+      "scrollWidth": 390,
+      "title": "Chào mừng trở lại",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login?mode=register",
+      "width": 390,
+      "scrollWidth": 390,
+      "title": "Tạo khu vườn của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "home",
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "Ứng dụng tốt nhất cho cây của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login",
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "Chào mừng trở lại",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login?mode=register",
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "Tạo khu vườn của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "home",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "title": "Ứng dụng tốt nhất cho cây của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "title": "Chào mừng trở lại",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login?mode=register",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "title": "Tạo khu vườn của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "home",
+      "width": 1280,
+      "scrollWidth": 1280,
+      "title": "Ứng dụng tốt nhất cho cây của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login",
+      "width": 1280,
+      "scrollWidth": 1280,
+      "title": "Chào mừng trở lại",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login?mode=register",
+      "width": 1280,
+      "scrollWidth": 1280,
+      "title": "Tạo khu vườn của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "home",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "title": "Ứng dụng tốt nhất cho cây của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "title": "Chào mừng trở lại",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login?mode=register",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "title": "Tạo khu vườn của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "home",
+      "width": 1920,
+      "scrollWidth": 1920,
+      "title": "Ứng dụng tốt nhất cho cây của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login",
+      "width": 1920,
+      "scrollWidth": 1920,
+      "title": "Chào mừng trở lại",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": false,
+      "route": "login?mode=register",
+      "width": 1920,
+      "scrollWidth": 1920,
+      "title": "Tạo khu vườn của bạn",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "home",
+      "width": 320,
+      "scrollWidth": 320,
+      "title": "Chào buổi sáng, Linh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden",
+      "width": 320,
+      "scrollWidth": 320,
+      "title": "Cây của tôi",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden?plant=22222222-2222-4222-8222-000000000001",
+      "width": 320,
+      "scrollWidth": 320,
+      "title": "Húng quế",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule",
+      "width": 320,
+      "scrollWidth": 320,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule?add=true",
+      "width": 320,
+      "scrollWidth": 320,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 1,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "scan",
+      "width": 320,
+      "scrollWidth": 320,
+      "title": "Chẩn đoán bằng ảnh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "chat",
+      "width": 320,
+      "scrollWidth": 320,
+      "title": "Trợ lý chăm sóc cây",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "interaction": "mobile-chat-composer",
+      "width": 320,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "community",
+      "width": 320,
+      "scrollWidth": 320,
+      "title": "Góc xanh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "profile",
+      "width": 320,
+      "scrollWidth": 320,
+      "title": "Hồ sơ",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "home",
+      "width": 390,
+      "scrollWidth": 390,
+      "title": "Chào buổi sáng, Linh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden",
+      "width": 390,
+      "scrollWidth": 390,
+      "title": "Cây của tôi",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden?plant=22222222-2222-4222-8222-000000000001",
+      "width": 390,
+      "scrollWidth": 390,
+      "title": "Húng quế",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule",
+      "width": 390,
+      "scrollWidth": 390,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule?add=true",
+      "width": 390,
+      "scrollWidth": 390,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 1,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "scan",
+      "width": 390,
+      "scrollWidth": 390,
+      "title": "Chẩn đoán bằng ảnh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "chat",
+      "width": 390,
+      "scrollWidth": 390,
+      "title": "Trợ lý chăm sóc cây",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "interaction": "mobile-chat-composer",
+      "width": 390,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "community",
+      "width": 390,
+      "scrollWidth": 390,
+      "title": "Góc xanh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "profile",
+      "width": 390,
+      "scrollWidth": 390,
+      "title": "Hồ sơ",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "home",
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "Chào buổi sáng, Linh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden",
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "Cây của tôi",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden?plant=22222222-2222-4222-8222-000000000001",
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "Húng quế",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule",
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule?add=true",
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 1,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "scan",
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "Chẩn đoán bằng ảnh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "chat",
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "Trợ lý chăm sóc cây",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "interaction": "mobile-chat-composer",
+      "width": 768,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "community",
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "Góc xanh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "profile",
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "Hồ sơ",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "home",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "title": "Chào buổi sáng, Linh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "title": "Cây của tôi",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden?plant=22222222-2222-4222-8222-000000000001",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "title": "Húng quế",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule?add=true",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 1,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "scan",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "title": "Chẩn đoán bằng ảnh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "chat",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "title": "Trợ lý chăm sóc cây",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "community",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "title": "Góc xanh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "profile",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "title": "Hồ sơ",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "home",
+      "width": 1280,
+      "scrollWidth": 1280,
+      "title": "Chào buổi sáng, Linh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden",
+      "width": 1280,
+      "scrollWidth": 1280,
+      "title": "Cây của tôi",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden?plant=22222222-2222-4222-8222-000000000001",
+      "width": 1280,
+      "scrollWidth": 1280,
+      "title": "Húng quế",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule",
+      "width": 1280,
+      "scrollWidth": 1280,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule?add=true",
+      "width": 1280,
+      "scrollWidth": 1280,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 1,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "scan",
+      "width": 1280,
+      "scrollWidth": 1280,
+      "title": "Chẩn đoán bằng ảnh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "chat",
+      "width": 1280,
+      "scrollWidth": 1280,
+      "title": "Trợ lý chăm sóc cây",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "community",
+      "width": 1280,
+      "scrollWidth": 1280,
+      "title": "Góc xanh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "profile",
+      "width": 1280,
+      "scrollWidth": 1280,
+      "title": "Hồ sơ",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "home",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "title": "Chào buổi sáng, Linh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "title": "Cây của tôi",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden?plant=22222222-2222-4222-8222-000000000001",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "title": "Húng quế",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule?add=true",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 1,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "scan",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "title": "Chẩn đoán bằng ảnh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "chat",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "title": "Trợ lý chăm sóc cây",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "community",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "title": "Góc xanh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "profile",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "title": "Hồ sơ",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "home",
+      "width": 1920,
+      "scrollWidth": 1920,
+      "title": "Chào buổi sáng, Linh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden",
+      "width": 1920,
+      "scrollWidth": 1920,
+      "title": "Cây của tôi",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "garden?plant=22222222-2222-4222-8222-000000000001",
+      "width": 1920,
+      "scrollWidth": 1920,
+      "title": "Húng quế",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule",
+      "width": 1920,
+      "scrollWidth": 1920,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "schedule?add=true",
+      "width": 1920,
+      "scrollWidth": 1920,
+      "title": "Những việc nhỏ,cây lớn khỏe.",
+      "dialogs": 1,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "scan",
+      "width": 1920,
+      "scrollWidth": 1920,
+      "title": "Chẩn đoán bằng ảnh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "chat",
+      "width": 1920,
+      "scrollWidth": 1920,
+      "title": "Trợ lý chăm sóc cây",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "community",
+      "width": 1920,
+      "scrollWidth": 1920,
+      "title": "Góc xanh",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "member": true,
+      "route": "profile",
+      "width": 1920,
+      "scrollWidth": 1920,
+      "title": "Hồ sơ",
+      "dialogs": 0,
+      "pass": true
+    },
+    {
+      "interaction": "chat-compact-viewport",
+      "width": 390,
+      "height": 480,
+      "pass": true
+    },
+    {
+      "interaction": "desktop-calendar-link",
+      "pass": true
+    },
+    {
+      "interaction": "complete-task",
+      "pass": true
+    },
+    {
+      "interaction": "header-search",
+      "pass": true
+    },
+    {
+      "interaction": "add-plant-dialog",
+      "pass": true
+    }
+  ],
+  "errors": []
+}

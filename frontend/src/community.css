@@ -189,3 +189,46 @@
 @media (prefers-reduced-motion: reduce) {
   .community-photo-grid img { transition: none; }
 }
+
+/* Keep the feed airy, with the reference's sage notes and rounded photos. */
+.community { width: min(100%, 58rem); gap: 1rem; }
+.community .community-heading h1 {
+  font-family: var(--sans);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+.community .community-add { min-height: 2.8rem; border-radius: 999px; padding-inline: 1rem; font-size: .82rem; }
+.community .community-feed-filters { justify-content: flex-start; gap: .55rem; }
+.community .community-feed-filters button { flex: 0 0 auto; min-height: 2.5rem; padding-inline: 1.1rem; border: 1px solid var(--border); background: var(--surface); color: var(--green); font-size: .8rem; }
+.community .community-feed-filters button[aria-pressed='true'] { border-color: transparent; color: var(--green); background: var(--pale-green); }
+.community .community-compose-prompt { border-radius: 1.1rem; color: var(--green); background: color-mix(in srgb, var(--pale-green) 60%, var(--surface)); box-shadow: none; }
+.community .community-card { gap: .85rem; padding: 1.1rem; border: 1px solid var(--border); border-radius: 1.3rem; box-shadow: 0 2px 3px rgb(26 54 31 / 3%); }
+.community .community-post-content h2 { font-family: var(--sans); font-size: 1rem; font-weight: 700; }
+.community .community-photo-grid { border-radius: 1.05rem; }
+.community .community-photo-grid[data-count='1'] > button { aspect-ratio: 1.55; }
+.community .community-plant-link { padding: .65rem .8rem; border: 0; border-radius: .85rem; background: color-mix(in srgb, var(--pale-green) 60%, var(--surface)); }
+.community .community-caption { font-size: .86rem; line-height: 1.6; }
+.community .community-card-actions { border: 0; padding-top: .1rem; }
+.community .community-card-author strong { font-size: .86rem; }
+.community .community-avatar { width: 2.5rem; height: 2.5rem; }
+.community .community-comment-card { background: color-mix(in srgb, var(--pale-green) 50%, var(--surface)); }
+.community .community-comment-composer textarea { border-radius: 1rem; background: color-mix(in srgb, var(--pale-green) 50%, var(--surface)); }
+.community .community-detail-card h1 { font-family: var(--sans); font-weight: 700; font-size: 1.5rem; }
+@media (min-width: 70rem) {
+  .community .community-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .community .community-grid .community-card { height: 100%; }
+}
+@media (max-width: 40rem) {
+  .community { gap: .85rem; }
+  .community .community-heading { gap: .6rem; }
+  .community .community-heading h1 { font-size: 1.4rem; }
+  .community .community-heading p { margin-top: .3rem; font-size: .8rem; }
+  .community .community-add { min-width: 2.65rem; width: 2.65rem; min-height: 2.65rem; padding: .4rem; }
+  .community .community-card { gap: .75rem; padding: .85rem; border-radius: 1.15rem; }
+  .community .community-compose-prompt { padding: .8rem; gap: .6rem; font-size: .8rem; }
+  .community .community-post-content h2 { font-size: .94rem; }
+  .community .community-card-actions { gap: .15rem; }
+  .community .community-card-actions .community-reactions button { min-width: 2.5rem; padding-inline: .25rem; gap: .25rem; font-size: .75rem; }
+  .community .community-card-actions .community-comment-link { font-size: .72rem; }
+}

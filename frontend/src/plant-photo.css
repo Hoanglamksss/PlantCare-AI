@@ -1,7 +1,10 @@
-.plant-photo { position: relative; display: block; overflow: hidden; isolation: isolate; min-width: 0; background: var(--pale-green); }
-.plant-photo > img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.plant-photo[data-panel] > img { position: absolute; left: 50%; width: auto; height: 100%; max-width: none; }
-.plant-photo[data-panel='0'] > img { transform: translateX(-16.6667%); }
-.plant-photo[data-panel='1'] > img { transform: translateX(-50%); }
-.plant-photo[data-panel='2'] > img { transform: translateX(-83.3333%); }
-.plant-photo > svg { position: absolute; inset: 0; margin: auto; color: var(--green); }
+.plant-photo { position: relative; display: block; overflow: hidden; isolation: isolate; min-width: 0; background: #e0f1db; }
+.plant-photo[data-species='tomato'] { background: #f7e7d9; }
+.plant-photo[data-species='cucumber'] { background: #e6e0f4; }
+.plant-photo[data-species='chili'] { background: #f6e0eb; }
+.plant-photo[data-species='mint'] { background: #e5ebdc; }
+.plant-photo > .plant-illustration { display: block; position: absolute; inset: 8%; width: 84%; height: 84%; margin: auto; }
+:root[data-theme='dark'] .plant-photo { background: #324e36; }
+:root[data-theme='dark'] .plant-photo[data-species='tomato'] { background: #584235; }
+:root[data-theme='dark'] .plant-photo[data-species='cucumber'] { background: #403c57; }
+:root[data-theme='dark'] .plant-photo[data-species='chili'] { background: #533c48; }

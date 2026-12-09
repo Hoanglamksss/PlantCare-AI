@@ -10,7 +10,8 @@
     "dev": "vite --strictPort",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
-    "preview": "vite preview --strictPort"
+    "preview": "vite preview --strictPort",
+    "test:responsive": "node ../scripts/check-responsive.mjs"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.0",
@@ -24,6 +25,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.1.0",
+    "playwright": "1.65.2",
     "typescript": "~5.9.3",
     "vite": "^7.2.2"
   }

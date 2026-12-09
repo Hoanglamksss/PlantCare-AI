@@ -373,3 +373,47 @@
   .pc-chat-typing i, .pc-chat-cursor { animation: none; }
   .pc-chat-small-action:hover:not(:disabled) { transform: none; }
 }
+
+/* Match the soft sage conversation and simple round composer in the reference. */
+.pc-chat .pc-chat-header h1,
+.pc-chat .pc-chat-welcome h2 {
+  font-family: var(--sans);
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+.pc-chat .pc-chat-avatar,
+.pc-chat .pc-chat-welcome-icon { border-radius: 50%; color: #fff; background: #306d42; }
+.pc-chat .pc-chat-side-section,
+.pc-chat .pc-chat-conversation { border-color: var(--border); border-radius: 1.4rem; box-shadow: 0 2px 3px rgb(26 54 31 / 3%); }
+.pc-chat .pc-chat-side-heading h2 { font-family: var(--sans); font-weight: 700; }
+.pc-chat .pc-chat-side-heading > svg,
+.pc-chat .pc-chat-sources svg { color: var(--green); }
+.pc-chat .pc-chat-side-help { color: var(--green); background: var(--pale-green); }
+.pc-chat .pc-chat-plant-picker select { border-color: transparent; border-radius: 999px; background: var(--pale-green); }
+.pc-chat .pc-chat-history { gap: 1.2rem; padding: 1.4rem; }
+.pc-chat .pc-chat-bubble { border: 0; border-radius: 1.1rem; padding: .85rem 1rem; font-size: .88rem; }
+.pc-chat .pc-chat-bubble-assistant { border-bottom-left-radius: .4rem; color: var(--ink); background: var(--pale-green); }
+.pc-chat .pc-chat-bubble-user { border-bottom-right-radius: .4rem; color: var(--ink); background: color-mix(in srgb, var(--pale-green) 40%, var(--surface)); }
+.pc-chat .pc-chat-form { padding: .8rem; border-top: 0; }
+.pc-chat .pc-chat-compose { gap: .4rem; border-color: transparent; border-radius: 1.7rem; background: var(--pale-green); }
+.pc-chat .pc-chat-compose:focus-within { border-color: var(--green); }
+.pc-chat .pc-chat-photo-actions .pc-chat-icon-button { border: 0; border-radius: 50%; color: var(--green); background: transparent; }
+.pc-chat .pc-chat-send { color: #fff; background: #306d42; }
+.pc-chat .pc-chat-prompts button { border-color: transparent; background: color-mix(in srgb, var(--pale-green) 60%, var(--surface)); }
+.pc-chat .pc-chat-tools-button { border: 0; border-radius: 999px; background: var(--pale-green); }
+
+@media (min-width: 56.01rem) {
+  .pc-chat .pc-chat-layout { grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr); gap: 1.1rem; }
+}
+@media (max-width: 56rem) {
+  .pc-chat .pc-chat-conversation { border: 0; border-radius: 1.1rem 1.1rem 0 0; box-shadow: none; }
+  .pc-chat .pc-chat-header { padding: .3rem .3rem .5rem; align-items: center; }
+  .pc-chat .pc-chat-header h1 { font-size: 1.2rem; }
+  .pc-chat .pc-chat-avatar { width: 2.4rem; height: 2.4rem; }
+  .pc-chat .pc-chat-history { gap: 1.15rem; padding: 1rem .55rem; }
+  .pc-chat .pc-chat-bubble { max-width: 92%; padding: .75rem .85rem; font-size: .84rem; }
+  .pc-chat .pc-chat-form { padding: .5rem .35rem .35rem; }
+  .pc-chat .pc-chat-compose { gap: .2rem; padding: .3rem; }
+  .pc-chat .pc-chat-input-label textarea { font-size: .85rem; }
+  .pc-chat .pc-chat-prompts button { font-size: .73rem; }
+}

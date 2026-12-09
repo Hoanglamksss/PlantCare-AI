@@ -351,6 +351,145 @@
   gap: .75rem;
 }
 
+/* The calendar keeps its account-backed tasks inside a quiet, leafy surface. */
+.schedule-page .schedule-hero {
+  min-height: 11rem;
+  align-items: center;
+  border: 0;
+  border-radius: 1.5rem;
+  color: #f6faef;
+  background: linear-gradient(125deg, #204e2d, #306b42);
+  box-shadow: none;
+}
+.schedule-page .schedule-eyebrow,
+.schedule-page .schedule-hero-copy p { color: #d6e6d2; }
+.schedule-page .schedule-hero h1 {
+  font-family: var(--sans);
+  font-size: clamp(1.7rem, 3.2vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -.04em;
+}
+.schedule-page .schedule-hero h1 em { color: #e2efdc; }
+.schedule-page .schedule-hero-add {
+  min-height: 2.9rem;
+  padding-inline: 1.3rem;
+  border-radius: 999px;
+  color: #245e35;
+  background: #e5f1df;
+  box-shadow: none;
+}
+.schedule-page .schedule-hero-add:hover { background: #f1f8eb; box-shadow: none; }
+.schedule-page .schedule-deco { background: #80b576; opacity: .22; }
+.schedule-page > .muted { margin: .8rem .2rem 0; font-size: .76rem; }
+.schedule-page .task-calendar {
+  margin-block: 1rem;
+  padding: clamp(1rem, 2.6vw, 1.6rem);
+  border: 0;
+  border-radius: 1.5rem;
+  color: #f8fbf3;
+  background: linear-gradient(145deg, #204e2d, #326c43);
+}
+.schedule-page .task-calendar .section-heading {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin-bottom: 1rem;
+}
+.schedule-page .task-calendar h2,
+.schedule-page .task-calendar h3 {
+  color: #f8fbf3;
+  font-family: var(--sans);
+  font-weight: 700;
+}
+.schedule-page .task-calendar h2 { font-size: 1.25rem; }
+.schedule-page .task-calendar h3 { margin: 1.2rem 0 .65rem; font-size: .94rem; }
+.schedule-page .task-calendar .calendar-controls { gap: .2rem; }
+.schedule-page .task-calendar .calendar-controls button {
+  min-height: 2.65rem;
+  color: #e5f1df;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  font-size: .76rem;
+}
+.schedule-page .task-calendar .calendar-controls button:hover { background: #407b4e; }
+.schedule-page .task-calendar .date-grid {
+  gap: .15rem;
+  padding: .85rem;
+  border-radius: 1.05rem;
+  color: #1d3925;
+  background: #f0f2df;
+}
+.schedule-page .task-calendar .date-grid > small {
+  padding: .3rem 0 .4rem;
+  font-size: .74rem;
+  font-weight: 700;
+}
+.schedule-page .task-calendar .date-grid button {
+  min-height: 2.65rem;
+  padding-block: .4rem;
+  border-radius: .8rem;
+  color: #203d28;
+  font-size: .85rem;
+  font-weight: 600;
+}
+.schedule-page .task-calendar .date-grid button:hover { background: #dae4ce; }
+.schedule-page .task-calendar .date-grid button[aria-pressed='true'] { color: #fff; background: #193b25; }
+.schedule-page .task-calendar .day-task {
+  gap: .75rem;
+  margin-block: .65rem;
+  padding: .95rem;
+  border-left: 0;
+  border-radius: 1rem;
+  color: #fff;
+  background: #193e27;
+}
+.schedule-page .task-calendar .day-task strong { font-size: .9rem; line-height: 1.4; }
+.schedule-page .task-calendar .day-task small { margin-bottom: .15rem; color: #c4d8c0; font-size: .75rem; }
+.schedule-page .task-calendar .day-task p { margin-top: .3rem; color: #d8e6d3; font-size: .8rem; }
+.schedule-page .task-calendar .day-task .text-button { color: #e6f0e0; }
+.schedule-page .task-calendar .day-task .task-check { border-color: #b5d2ac; color: #2b673d; background: #dfeeda; }
+.schedule-page .task-calendar .day-task .task-check[aria-pressed='true'] { color: #fff; background: #4c8d54; }
+.schedule-page .task-calendar .day-task summary { color: #e2eddd; font-size: .75rem; }
+.schedule-page .task-calendar .home-soft-empty {
+  padding: 1.2rem;
+  border-radius: 1rem;
+  color: #e4efdf;
+  background: #254f32;
+  font-size: .85rem;
+}
+.schedule-page .care-suggestion,
+.schedule-page .schedule-manage { border-color: var(--border); border-radius: 1.4rem; background: var(--surface); }
+.schedule-page .care-suggestion h2 { font-family: var(--sans); font-size: 1.2rem; font-weight: 700; }
+.schedule-page .care-suggestion :is(input, select) { border-color: transparent; border-radius: .9rem; background: var(--pale-green); }
+.schedule-page .schedule-card { border-radius: 1.2rem; box-shadow: none; }
+.schedule-page .schedule-card-accent { background: #dfeeda; color: #2c6840; }
+.schedule-page .schedule-card-accent.activity-watering { background: #deebf7; color: #38648a; }
+.schedule-page .schedule-card-accent.activity-observation { background: #efe8ca; color: #6e662b; }
+.schedule-page .schedule-card-accent.activity-repotting { background: #f4e2d2; color: #946342; }
+.schedule-page .schedule-card-accent.activity-custom { background: #e6def3; color: #6b5685; }
+.schedule-page .schedule-filters .filter,
+.schedule-page .schedule-add-button { border-radius: 999px; }
+dialog:has(.schedule-form-row) {
+  color: #f4f9ee;
+  background: linear-gradient(145deg, #204e2d, #316a42);
+  border: 0;
+}
+dialog:has(.schedule-form-row) .dialog-header h2 { color: #f4f9ee; font-family: var(--sans); font-weight: 700; }
+dialog:has(.schedule-form-row) :is(.field, .close-button) { color: #e5f0e0; }
+dialog:has(.schedule-form-row) :is(input, select, textarea) {
+  min-width: 0;
+  border-color: transparent;
+  border-radius: .85rem;
+  color: #fff;
+  background: #427d50;
+  color-scheme: dark;
+}
+dialog:has(.schedule-form-row) :is(input, textarea)::placeholder { color: #d3e3cd; }
+dialog:has(.schedule-form-row) .button-primary { border-radius: 999px; color: #245b34; background: #e3efdc; }
+dialog:has(.schedule-form-row) .button-secondary { color: #e4efde; border-color: #6d956c; background: transparent; }
+
 @media (max-width: 52rem) {
   .schedule-grid { grid-template-columns: 1fr; }
   .schedule-hero { grid-template-columns: 1fr; gap: 1.1rem; }
@@ -374,6 +513,22 @@
   .schedule-card-content { padding: 1rem; }
   .schedule-card h2 { font-size: 1rem; }
   .schedule-form-row { grid-template-columns: 1fr; }
+  .schedule-page .schedule-hero { min-height: auto; padding: 1.3rem; gap: 1rem; }
+  .schedule-page .schedule-hero h1 { font-size: 1.8rem; }
+  .schedule-page .schedule-eyebrow { margin-bottom: .45rem; font-size: .7rem; }
+  .schedule-page .schedule-hero-copy p { margin-top: .5rem; font-size: .8rem; }
+  .schedule-page .schedule-hero-add { min-height: 2.75rem; font-size: .8rem; }
+  .schedule-page .task-calendar .date-grid { gap: 0; padding: .6rem .45rem; }
+  .schedule-page .task-calendar .date-grid button { font-size: .78rem; }
+  .schedule-page .task-calendar .day-task { padding: .85rem; gap: .6rem; }
+  .schedule-page .task-calendar h2 { font-size: 1.1rem; }
+  .schedule-page .task-calendar .section-heading { gap: .25rem; }
+  .schedule-page .task-calendar .calendar-controls button { padding-inline: .25rem; }
+  .schedule-page .schedule-toolbar { flex-wrap: wrap; }
+  .schedule-page .schedule-card { grid-template-columns: 3.5rem minmax(0, 1fr); }
+  .schedule-page .schedule-card-heading { flex-wrap: wrap; gap: .35rem; }
+  .schedule-page .schedule-card-content { padding: .85rem; }
+  dialog:has(.schedule-form-row) { width: calc(100% - 1rem); padding: 1.1rem; border-radius: 1.5rem; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

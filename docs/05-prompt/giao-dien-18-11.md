@@ -1,6 +1,6 @@
 # Giao diện theo ảnh tham chiếu ngày 18/11/2026
 
-Tham chiếu do người dùng cung cấp gồm chín màn đăng nhập, đăng ký, Trang chủ, chi tiết cây, chụp ảnh, kết quả, chatbot, cộng đồng và hồ sơ.
+Tham chiếu do người dùng cung cấp gồm chín màn đăng nhập, đăng ký, Trang chủ, chi tiết cây, chụp ảnh, kết quả, chatbot, cộng đồng và hồ sơ. Phần thị giác/bố cục đã được thay bởi [tham chiếu responsive 10/12/2026](giao-dien-10-12.md).
 
 ## Quyết định triển khai
 

@@ -99,3 +99,69 @@
 .diagnosis-page .scan-result-summary { grid-template-columns: 5.5rem minmax(0, 1fr); }
 .diagnosis-page .scan-fields { gap: .5rem; }
 }
+
+/* Decorative leaves sit behind the actual image and camera controls. */
+.diagnosis-page .scan-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(145deg, #204e2d, #1d482a);
+  box-shadow: none;
+}
+.diagnosis-page .scan-stage::before,
+.diagnosis-page .scan-stage::after {
+  position: absolute;
+  z-index: -1;
+  content: '';
+  width: 16rem;
+  height: 27rem;
+  border-radius: 80% 10% 80% 10%;
+  background:
+    linear-gradient(48deg, transparent 49.7%, #78ac79 50%, transparent 50.7%),
+    repeating-linear-gradient(22deg, transparent 0 1.6rem, #6c9c6b80 1.65rem 1.7rem, transparent 1.75rem 3.1rem),
+    #3f8250;
+  opacity: .65;
+  pointer-events: none;
+}
+.diagnosis-page .scan-stage::before { top: -8rem; left: -6rem; transform: rotate(-20deg); }
+.diagnosis-page .scan-stage::after { bottom: 4rem; right: -8rem; transform: rotate(24deg); opacity: .42; }
+.diagnosis-page .scan-stage-heading h1 { color: #fff; font-size: 1.2rem; font-weight: 700; }
+.diagnosis-page .scan-viewfinder { max-width: 25rem; aspect-ratio: 1; background: rgb(23 65 36 / 28%); border-radius: 1.8rem; }
+.diagnosis-page .scan-viewfinder-empty { color: #deedda; }
+.diagnosis-page .scan-viewfinder-empty > svg { color: #8fc680; }
+.diagnosis-page .scan-frame { inset: 10%; border: 2px solid #99db6c; border-radius: 1.7rem; }
+.diagnosis-page .scan-frame::after { position: absolute; content: ''; inset: 50% 0 auto; border-top: 1px solid #99db6c; }
+.diagnosis-page .scan-frame i { border-color: #99db6c; }
+.diagnosis-page .scan-photo-tip,
+.diagnosis-page .scan-stage-intro { color: #e1ecdc; }
+.diagnosis-page .scan-upload-details { border-top-color: #588563; }
+.diagnosis-page .scan-stage .field select { border: 0; border-radius: .9rem; color: #183c25; background: #e2ecdd; }
+.diagnosis-page .scan-stage .field select option { color: #183c25; background: #e2ecdd; }
+.diagnosis-page .scan-stage .scan-submit { border-radius: 999px; color: #245d35; background: #e4f1db; }
+.diagnosis-page .scan-shutter { border-color: #a2c49a; }
+.diagnosis-page .scan-shutter > span { border-color: #e5f0dd; color: #2b663a; background: #e5f0dd; }
+.diagnosis-page .scan-result { padding: 1.3rem; border-radius: 1.5rem; background: var(--surface); }
+.diagnosis-page .scan-result-heading h1 { font-size: 1.15rem; font-weight: 700; }
+.diagnosis-page .scan-result-actions .button { border-radius: 999px; }
+.diagnosis-page .scan-history { border: 1px solid var(--border); box-shadow: 0 2px 3px rgb(26 54 31 / 3%); }
+.diagnosis-page .scan-care ol li { background: color-mix(in srgb, var(--pale-green) 50%, var(--surface)); }
+@media (min-width: 74rem) {
+  .diagnosis-page:not(.diagnosis-has-result) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, .65fr);
+    align-items: start;
+    gap: 1.5rem;
+    max-width: 64rem;
+  }
+  .diagnosis-page:not(.diagnosis-has-result) .scan-history { margin-top: 0; }
+}
+@media (max-width: 40rem) {
+  .diagnosis-page .scan-stage { padding-top: 1.25rem; border-radius: 1.5rem; }
+  .diagnosis-page .scan-viewfinder { aspect-ratio: .95; }
+  .diagnosis-page .scan-stage-intro { margin-bottom: 1rem; }
+  .diagnosis-page .scan-result { padding: 1rem; }
+  .diagnosis-page .scan-result-actions { grid-template-columns: 1fr; }
+  .diagnosis-page .scan-result-utilities { flex-wrap: wrap; }
+  .diagnosis-page .scan-history-item { flex-wrap: wrap; gap: .6rem; }
+}

@@ -392,3 +392,36 @@
   }
 
 }
+/* Rounded botanical cards follow the supplied phone and desktop reference. */
+.garden-page .garden-heading h1, .garden-detail h1 { font-family: var(--heading); font-weight: 750; }
+.garden-page .garden-heading { align-items: center; margin-bottom: 1rem; }
+.garden-page .garden-heading p { font-size: .85rem; }
+.garden-page .garden-add-button { border-radius: 999px; }
+.garden-search { display: flex; align-items: center; gap: .6rem; padding: 0 1rem; min-height: 2.8rem; max-width: 34rem; border-radius: 999px; color: var(--muted); background: var(--pale-green); margin-bottom: 1rem; }
+.garden-search input { width: 100%; min-width: 0; border: 0; border-radius: 999px; padding: .7rem 0; color: var(--ink); background: transparent; font: inherit; font-size: .85rem; outline: 0; }
+.garden-search:focus-within { outline: 2px solid var(--forest); outline-offset: 2px; }
+.garden-page .garden-card-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1rem; }
+.garden-page .garden-plant-card { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-height: 0; padding: .75rem; border-radius: 1.35rem; border: 1px solid color-mix(in srgb,var(--border) 60%,transparent); background: var(--surface); box-shadow: 0 2px 2px #19351d05; }
+.garden-page .garden-plant-card:hover { border-color: var(--forest); transform: translateY(-2px); }
+.garden-page .garden-species-photo { width: 100%; height: auto; min-height: 0; aspect-ratio: 1.1; border-radius: 1rem; }
+.garden-page .garden-card-copy { gap: .35rem; padding: .8rem .1rem .1rem; }
+.garden-page .garden-card-copy strong { font-size: 1rem; overflow-wrap: anywhere; }
+.garden-card-species { color: var(--muted); font-size: .78rem; }
+.garden-page .garden-card-link { display: flex; width: 100%; margin-top: .15rem; gap: .35rem; }
+.garden-page .garden-card-link > svg:last-child { margin-left: auto; }
+.garden-detail .garden-detail-intro { background: var(--surface); padding: 1.3rem; border-radius: 1.5rem; gap: 2rem; border: 1px solid color-mix(in srgb,var(--border) 50%,transparent); }
+.garden-detail .garden-detail-photo { height: 22rem; border-radius: 1.2rem; }
+.garden-detail .garden-photo-back { width: 2.4rem; height: 2.4rem; }
+.garden-detail .garden-detail-photo figcaption { font-size: .65rem; }
+.garden-detail .garden-detail-actions .button { border-radius: 999px; }
+.garden-detail .garden-detail-copy { padding-right: .6rem; }
+@media (max-width: 1150px) { .garden-page .garden-card-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }.garden-detail .garden-detail-photo { height: 20rem; } }
+@media (max-width: 760px) { .garden-page .garden-card-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; }.garden-detail .garden-detail-intro { gap: 1.3rem; }.garden-detail .garden-detail-photo { height: 21rem; }.garden-search { max-width: none; } }
+@media (max-width: 520px) {
+  .garden-page .garden-heading h1 { font-size: 1.55rem; }.garden-page .garden-heading p { font-size: .75rem; max-width: 13rem; }.garden-page .garden-add-button { min-height: 2.6rem; font-size: .75rem; padding-inline: .7rem; flex-shrink: 0; }
+  .garden-page .garden-card-grid { gap: .65rem; }.garden-page .garden-plant-card { padding: .55rem; border: 0; border-radius: 1.2rem; background: #e0f1db; }.garden-page .garden-plant-card[data-species='tomato'] { background: #f7e7d9; }.garden-page .garden-plant-card[data-species='cucumber'] { background: #e6e0f4; }.garden-page .garden-plant-card[data-species='chili'] { background: #f6e0eb; }.garden-page .garden-plant-card[data-species='mint'] { background: #e5ebdc; }
+  .garden-page .garden-species-photo { background: transparent; aspect-ratio: 1.1; }.garden-page .garden-card-copy { padding: .3rem .15rem .25rem; gap: .25rem; }.garden-page .garden-card-copy strong { font-size: .86rem; }.garden-card-species { font-size: .7rem; }.garden-page .garden-card-date { font-size: .65rem; }.garden-page .garden-card-link { margin-top: .25rem; }.garden-page .garden-filters { gap: .4rem; }.garden-page .garden-filters .filter { min-height: 2.15rem; font-size: .72rem; padding-inline: .65rem; }
+  .garden-detail .garden-detail-intro { padding: .8rem; border-radius: 1.2rem; }.garden-detail .garden-detail-photo { height: 17rem; }.garden-detail .garden-detail-copy { padding: 0 .3rem .3rem; }.garden-detail h1 { font-size: 1.6rem; }.garden-detail .garden-detail-actions { margin-top: 1rem; }.garden-detail .garden-detail-actions .button { min-height: 2.5rem; font-size: .75rem; padding-inline: .65rem; }.garden-detail .garden-detail-photo figcaption { font-size: .6rem; }
+  :root[data-theme='dark'] .garden-page .garden-plant-card { background: #2a4730; }:root[data-theme='dark'] .garden-page .garden-plant-card[data-species='tomato'] { background: #514032; }:root[data-theme='dark'] .garden-page .garden-plant-card[data-species='cucumber'] { background: #403c57; }:root[data-theme='dark'] .garden-page .garden-plant-card[data-species='chili'] { background: #503744; }
+}
+@media (prefers-reduced-motion: reduce) { .garden-page .garden-plant-card:hover { transform: none; } }

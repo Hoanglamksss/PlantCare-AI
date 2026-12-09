@@ -1,0 +1,111 @@
+/* App frame shared by phone, tablet and desktop. */
+.app-shell { min-height: 100dvh; --sidebar-width: 15.625rem; }
+.app-shell > main { animation: none; }
+.header-inner, .main-container, .home-main { width: min(100% - 4rem, 100rem); }
+.site-header { background: var(--canvas); border: 0; backdrop-filter: none; }
+.header-inner { min-height: 6.2rem; gap: 1rem; }
+.header-search { display: flex; align-items: center; gap: .7rem; flex: 1; min-width: 0; padding: 0 1.1rem; height: 2.8rem; border-radius: 999px; background: var(--surface); color: var(--muted); }
+.header-search input { width: 100%; min-width: 0; padding: .4rem 0; color: var(--ink); background: transparent; border: 0; outline-offset: 5px; font-size: .85rem; }
+.header-search input::placeholder { color: var(--muted); }
+.header-search button { display: grid; place-items: center; min-width: 44px; padding: 0; margin-right: -.8rem; border: 0; background: transparent; color: var(--green); border-radius: 50%; }
+.header-search > svg { flex: 0 0 auto; }
+.header-chat-link, .header-admin-link { display: grid; place-items: center; width: 44px; height: 44px; color: var(--green); background: var(--surface); border-radius: 50%; }
+.header-chat-link { display: none; }
+.header-account { gap: 1rem; }
+.account-link { border: 0; background: var(--brand-fill); color: #fff; }
+.account-link .profile-avatar { width: 44px; height: 44px; background: transparent; color: inherit; }
+.notification-button { border: 0; }
+.main-container { padding-block: .25rem 2rem; }
+.home-main { padding-block: 0 2rem; }
+.page-heading h1 { font-size: clamp(1.8rem,3vw,2.2rem); }
+.page-heading { margin-bottom: 1.5rem; }
+.surface-panel, .empty-state, dialog { box-shadow: 0 2px 3px #19352205; }
+.field input, .field select, .field textarea { background: color-mix(in srgb,var(--pale-green) 50%,var(--surface)); border-color: transparent; }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--green); }
+.sidebar-note { display: none; }
+.app-shell[data-auth='guest'][data-page='home'] .site-header { display: none; }
+.app-shell[data-auth='guest'][data-page='home'] .home-main { width: 100%; margin: 0; padding: 0; }
+.app-shell[data-mode='auth'] .main-container { width: 100%; max-width: none; padding: 0; }
+
+@media (min-width: 56.001rem) {
+  .app-shell[data-navigation='true'] { padding-left: var(--sidebar-width); }
+  .app-shell[data-navigation='true'] .app-navigation { width: var(--sidebar-width); padding: 6.1rem 1.1rem 1.5rem; gap: .35rem; background: linear-gradient(165deg,#1f4e2e,#30693f); color: #dcebd8; border: 0; }
+  .app-navigation a { min-height: 2.85rem; padding: .7rem .9rem; gap: .85rem; font-size: .92rem; color: #d1e4cc; border-radius: .95rem; }
+  .app-navigation a:hover { color: #fff; background: #ffffff12; }
+  .app-navigation a[aria-current='page'] { color: #255735; background: #e7f1df; }
+  .app-navigation a[aria-current]::after { display: none; }
+  .app-navigation [data-tab='scan'] .nav-icon { width: auto; height: auto; margin: 0; border-radius: 0; background: none; color: inherit; box-shadow: none; }
+  .app-navigation .nav-icon svg { width: 21px; height: 21px; }
+  .app-shell[data-navigation='true'] .brand-link { left: 1.6rem; top: 1.7rem; color: #fff; }
+  .brand-link .brand { font-size: 1.4rem; letter-spacing: -.04em; }
+  .brand-link .brand-icon { width: 2.5rem; background: #e5f0dc; color: #2e6b3e; }
+  .app-shell[data-navigation='true'] .tab-title { display: none; }
+  .sidebar-note { display: grid; gap: .4rem; margin-top: auto; padding: 1rem .9rem; background: #ffffff13; border-radius: 1.1rem; }
+  .sidebar-note-icon { color: #bddab7; margin-bottom: .3rem; }
+  .sidebar-note strong { font-size: .83rem; color: #fff; }
+  .sidebar-note p { font-size: .78rem; line-height: 1.5; color: #dce9d6; }
+  .app-navigation .sidebar-note a { padding: .2rem 0; font-size: .76rem; min-height: 2rem; color: #f1f7eb; text-decoration: underline; text-underline-offset: 3px; }
+  .notification-popover { right: -3.75rem; }
+}
+@media (min-width: 56.001rem) and (max-width: 74.999rem) {
+  .app-shell { --sidebar-width: 13.75rem; }
+  .header-inner, .main-container, .home-main { width: calc(100% - 3rem); }
+  .app-shell[data-navigation='true'] .app-navigation { padding-inline: .8rem; }
+  .app-navigation a { font-size: .85rem; padding-inline: .7rem; }
+  .brand-link .brand { font-size: 1.2rem; }
+}
+@media (min-width: 1101px) {
+  .app-shell[data-page='home'][data-auth='member'] .site-header { background: transparent; pointer-events: none; }
+  .app-shell[data-page='home'][data-auth='member'] .header-inner > * { pointer-events: auto; }
+  .app-shell[data-page='home'][data-auth='member'] .header-inner { padding-right: 21.3rem; }
+  .app-shell[data-page='home'][data-auth='member'] .dashboard-rail { margin-top: -4.45rem; }
+}
+@media (max-width: 56rem) {
+  .header-inner, .main-container, .home-main { width: calc(100% - 2.5rem); }
+  .header-inner { min-height: 4.5rem; gap: .5rem; }
+  .header-search { display: none; }
+  .tab-title { font-size: 1.1rem; letter-spacing: -.025em; }
+  .header-account { gap: .35rem; }
+  .header-chat-link { display: grid; }
+  .app-shell[data-navigation='true'] .main-container, .app-shell[data-navigation='true'] .home-main { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  .app-navigation { grid-template-columns: repeat(5,minmax(0,1fr)); padding: .4rem .65rem max(.45rem,env(safe-area-inset-bottom)); border-top: 1px solid var(--border); box-shadow: none; }
+  .app-navigation > a { min-height: 3.1rem; font-size: .59rem; font-weight: 600; gap: .2rem; color: var(--muted); border-radius: 0; }
+  .app-navigation > [data-tab='chat'], .app-navigation > [data-tab='profile'] { display: none; }
+  .app-navigation > [data-tab='home'] { order: 0; }
+  .app-navigation > [data-tab='garden'] { order: 1; }
+  .app-navigation > [data-tab='scan'] { order: 2; }
+  .app-navigation > [data-tab='schedule'] { order: 3; }
+  .app-navigation > [data-tab='community'] { order: 4; }
+  .app-navigation [data-tab='scan'] .nav-icon { width: auto; height: auto; margin: 0; color: inherit; background: none; box-shadow: none; }
+  .app-navigation .nav-icon { min-height: 1.5rem; }
+  .app-navigation .nav-icon svg { width: 22px; height: 22px; }
+  .app-navigation a[aria-current]::after { display: none; }
+  .app-navigation a[aria-current] { color: var(--green); }
+  .main-container { padding-top: .6rem; }
+  .home-main { padding-top: .5rem; }
+  .notification-popover { position: fixed; top: 4.5rem; right: 1rem; }
+}
+@media (max-width: 24rem) {
+  .header-inner, .main-container, .home-main { width: calc(100% - 2rem); }
+  .header-account { gap: .1rem; }
+  .tab-title { font-size: 1rem; }
+  .header-admin-link { display: none; }
+  .app-navigation { padding-inline: .3rem; }
+  .app-navigation > a { font-size: .54rem; }
+}
+@media (min-width: 40.001rem) {
+  dialog:has(form)[open] { margin-block: auto; border-radius: 24px; }
+}
+
+@media (max-width: 56rem) {
+  /* Let the real header and navigation heights reserve the chat viewport. */
+  .app-shell[data-page='chat'][data-auth='member'] .main-container {
+    flex: 1 1 0;
+    height: auto;
+  }
+  .app-shell[data-page='chat'][data-auth='member'] .app-navigation {
+    position: static;
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}

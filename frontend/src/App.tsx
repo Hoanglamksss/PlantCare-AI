@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarClock, Camera, Leaf, LogIn, MessageCircle, ShieldCheck, UsersRound } from 'lucide-react';
+import { Bot, CalendarDays, House, LogIn, Search, Settings, ShieldCheck, Sprout, ScanLine, UsersRound } from 'lucide-react';
 import { ApiError, displayError, isCropCode, request } from './api';
 import type { AccountProfile, CropCode, Plant, Session } from './api';
 import { getSupabaseClient, SupabaseSetupError } from './supabase';
@@ -23,11 +23,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export type Page = 'home' | 'garden' | 'schedule' | 'scan' | 'chat' | 'profile' | 'settings' | 'community' | 'login' | 'notifications' | 'admin';
 
 const navigation = [
-  { page: 'home', label: 'Home', icon: Leaf },
-  { page: 'schedule', label: 'Đặt lịch', icon: CalendarClock },
-  { page: 'scan', label: 'Quét', icon: Camera },
-  { page: 'chat', label: 'Chat AI', icon: MessageCircle },
+  { page: 'home', label: 'Tổng quan', icon: House },
+  { page: 'garden', label: 'Cây của tôi', icon: Sprout },
+  { page: 'schedule', label: 'Lịch chăm sóc', icon: CalendarDays },
+  { page: 'scan', label: 'Quét nhận diện', icon: ScanLine },
+  { page: 'chat', label: 'Chuyên gia AI', icon: Bot },
   { page: 'community', label: 'Cộng đồng', icon: UsersRound },
+  { page: 'profile', label: 'Cài đặt', icon: Settings },
 ] as const;
 
 const privatePageDescriptions: Partial<Record<Page, string>> = {
@@ -48,6 +50,8 @@ function readRoute() {
   const plantId = params.get('plant');
   const crop = params.get('crop');
   return { page, crop: isCropCode(crop) ? crop : undefined,
+    authMode: params.get('mode') === 'register' ? 'register' as const : 'login' as const,
+    search: params.get('search')?.slice(0, 100) ?? '',
     suggestion:params.get('suggestion')?.slice(0,1000),
     adding: params.get('add') === 'true',
     plantId: plantId && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(plantId) ? plantId : undefined };
@@ -66,6 +70,7 @@ export function App() {
   const [checkVersion, setCheckVersion] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
+  const [search, setSearch] = useState('');
   const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [profileLoad, setProfileLoad] = useState<{ owner: string; profile?: AccountProfile; error?: string }>();
   const [profileVersion, setProfileVersion] = useState(0);
@@ -235,7 +240,7 @@ export function App() {
       if (visiblePage === 'admin') return session.user.role === 'admin'
         ? <AdminPanel key={session.user.id} session={session} onExpired={expireSession} />
         : <section className="empty-state"><h1>Giới hạn truy cập</h1><p className="muted">Trang quản trị dành cho tài khoản Admin.</p><a className="button button-primary" href="#home">Về vườn cây</a></section>;
-      if (visiblePage === 'garden') return <Garden key={`${session.user.id}:${route.plantId ?? ''}:${route.adding}`} {...controls}
+      if (visiblePage === 'garden') return <Garden key={`${session.user.id}:${route.plantId ?? ''}:${route.adding}:${route.search}`} {...controls} initialSearch={route.search}
         seed={openedPlant?.owner===session.user.id && openedPlant.plant.id===route.plantId ? openedPlant.plant:undefined} initialPlantId={route.plantId} initialAdding={route.adding} onBackToList={() => navigate('garden')} onScanPlant={scanPlant} />;
       if (visiblePage === 'schedule') return <Schedule key={session.user.id+String(route.adding)+String(route.suggestion)} initialPlant={route.plantId} suggestion={route.suggestion} adding={route.adding} session={session} onExpired={expireSession} />;
       if (visiblePage === 'scan') return <Diagnosis key={`${session.user.id}:${route.plantId ?? ''}:${route.crop ?? ''}`} session={session} onExpired={expireSession} initialPlantId={route.plantId} initialCrop={route.crop} />;
@@ -255,7 +260,7 @@ export function App() {
       <div className="auth-screen">
         <section className="auth-content">
           {auth.status === 'guest' && (
-            <AuthForm initialNotice={auth.notice} description={privatePageDescriptions[page]} onLogin={() => {
+            <AuthForm key={route.authMode} initialMode={route.authMode} initialNotice={auth.notice} description={privatePageDescriptions[page]} onLogin={() => {
               setAuth({ status: 'loading' });
               if (readRoute().page === 'login') navigate('home');
             }} />
@@ -276,8 +281,8 @@ export function App() {
     );
   }
 
-  const showNavigation = (visiblePage === 'home' || !!session) && (visiblePage === 'garden' || navigation.some(item => item.page === visiblePage));
-  const title = visiblePage === 'home' || visiblePage === 'garden' ? 'Vườn cây' : navigation.find(item => item.page === visiblePage)?.label ?? (visiblePage === 'notifications' ? 'Thông báo' : visiblePage === 'admin' ? 'Quản trị' : 'Hồ sơ');
+  const showNavigation = !!session && !passwordRecovery;
+  const title = navigation.find(item => item.page === visiblePage)?.label ?? (visiblePage === 'notifications' ? 'Thông báo' : visiblePage === 'admin' ? 'Quản trị' : 'Hồ sơ');
   return (
     <div className="app-shell" data-navigation={showNavigation} data-page={visiblePage} data-auth={session ? 'member' : 'guest'} data-mode={!session && visiblePage !== 'home' ? 'auth' : 'app'}>
       <Feedback />
@@ -287,8 +292,17 @@ export function App() {
           <a className="brand-link" href="#home" aria-label="PlantCare AI · Trang chủ"><Brand /></a>
           {!showNavigation && session && <a className="text-button" href="#home">Trang chủ</a>}
           <strong className="tab-title">{title}</strong>
+          {session && <form className="header-search" role="search" onSubmit={(event) => {
+            event.preventDefault();
+            navigate('garden', new URLSearchParams({ search: search.trim() }));
+          }}>
+            <Search size={20} aria-hidden="true" />
+            <input aria-label="Tìm cây của bạn" placeholder="Tìm cây trong khu vườn của bạn…" maxLength={100} value={search} onChange={event => setSearch(event.target.value)} />
+            <button type="submit" aria-label="Tìm kiếm"><Search size={18} aria-hidden="true" /></button>
+          </form>}
           {session ? (
             <div className="header-account">
+              <a className="header-chat-link" href="#chat" aria-label="Chuyên gia AI"><Bot size={21} aria-hidden="true" /></a>
               {session.user.emailVerifiedAt && <Notifications key={session.user.id} session={session} onExpired={expireSession} />}
               <a className="account-link" href="#profile" aria-label="Hồ sơ cá nhân">
                 <AccountAvatar url={profile?.avatarUrl} onExpired={expireSession} />
@@ -308,9 +322,10 @@ export function App() {
 function Navigation({ page }: { page: Page }) {
   return <nav className="app-navigation" aria-label="Điều hướng chính">
     {navigation.map(({ page: destination, label, icon: Icon }) => (
-      <a data-tab={destination} key={destination} href={`#${destination}`} aria-current={page === destination || (destination === 'home' && page === 'garden') ? 'page' : undefined}>
+      <a data-tab={destination} key={destination} href={`#${destination}`} aria-current={page === destination ? 'page' : undefined}>
         <span className="nav-icon"><Icon size={19} strokeWidth={1.8} aria-hidden="true" /></span><span>{label}</span>
       </a>
     ))}
+    <div className="sidebar-note"><span className="sidebar-note-icon"><Sprout size={21} aria-hidden="true" /></span><strong>Mỗi ngày một chút xanh</strong><p>Một chút quan tâm, một khu vườn khỏe mạnh.</p><a href="#schedule">Xem lịch chăm cây →</a></div>
   </nav>;
 }
