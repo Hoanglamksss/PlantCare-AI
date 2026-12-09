@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-10",
+  "commit": "814968566ce4bd52819e251f26604a8bc9a14eed",
+  "url": "https://www.plantcare.io.vn/",
+  "vercelStatus": "success",
+  "deployment": "https://vercel.com/mpdev/plant-care-ai/HnT9VbDuUaK6nBU4GYp4TC7fd5G1",
+  "pageStatus": 200,
+  "assets": [
+    {
+      "path": "/assets/index-znSsNSoU.js",
+      "status": 200,
+      "localAndLiveSha256": "df641918431f39ef764800340f9a85bcb05fa87ae0815393fe548e7768cc61c7"
+    },
+    {
+      "path": "/assets/index-Bv6gSdUa.css",
+      "status": 200,
+      "localAndLiveSha256": "78b75515b572dce2ad2d36e46f83609c5004365a451b69bd3751c03733819b13"
+    }
+  ],
+  "backendChanged": false
+}

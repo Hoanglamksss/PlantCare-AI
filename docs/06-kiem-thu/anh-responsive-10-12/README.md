@@ -2,6 +2,8 @@
 
 Ảnh và `results.json` được tạo bằng Chromium headless, dữ liệu tài khoản/cây/lịch hoàn toàn giả. Tất cả yêu cầu API/Auth/Supabase/chatbot được chặn và trả fixture trong trình duyệt; không đăng nhập, ghi dữ liệu hay tải nội dung tài khoản production.
 
+Kết quả: **92/92 kiểm tra responsive/tương tác đạt, không có lỗi JavaScript**, frontend typecheck/build đạt và 25 kiểm thử hồi quy ảnh riêng tư/đồng bộ/lịch/Quét đạt. [Vercel production](https://vercel.com/mpdev/plant-care-ai/HnT9VbDuUaK6nBU4GYp4TC7fd5G1) của commit `8149685` success; trang, JS và CSS trả HTTP 200, SHA-256 hai bundle online trùng build local. [Bằng chứng triển khai](deployment.json).
+
 `scripts/check-responsive.mjs` mở preview local, kiểm tra 12 màn/trạng thái ở 320, 390, 768, 1024, 1280, 1440 và 1920 px: welcome, login, register, dashboard, danh sách cây, chi tiết cây, lịch, tạo công việc, Quét, AI, Cộng đồng và Hồ sơ. Kiểm tra tràn ngang, lỗi JavaScript, tìm cây từ header, mở biểu mẫu thêm cây, hoàn thành công việc, vị trí composer chat trên menu ở ba kích thước mobile/tablet và viewport 390×480 mô phỏng vùng hiển thị thu hẹp. Không thay thế nghiệm thu bàn phím trên điện thoại thật hoặc các luồng đăng nhập/AI/upload thực.
 
 Chạy lại từ thư mục gốc (cần Chromium đã cài cho Playwright; có thể dùng `PLAYWRIGHT_CHROMIUM_EXECUTABLE` trỏ tới bản Chromium local):
